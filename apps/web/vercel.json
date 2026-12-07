@@ -1,0 +1,4 @@
+{
+  "framework": "nextjs",
+  "buildCommand": "cd ../.. && pnpm --filter \"web^...\" build && cd apps/web && next build"
+}
