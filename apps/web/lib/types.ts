@@ -31,6 +31,13 @@ export interface MarketSummary {
   volume: number
   traders: number
   events: ChainEvent[]
+  /** Picture for the market card and page (under /public/markets). */
+  image?: string
+  /**
+   * Same chain at a different time window. Markets in one series are separate markets with their own
+   * prices; they are grouped because an earlier window's outcome is information for the later one.
+   */
+  series?: { id: string; title: string; window: string }
 }
 
 export interface AgentForecast {

@@ -18,9 +18,15 @@ interface Spec {
   events: Omit<ChainEvent, "probability" | "resolved">[]
   links: Omit<Link, "to">[]
   resolved?: (boolean | null)[]
+  image?: string
+  series?: MarketSummary["series"]
 }
 
-const h = (n: number) => new Date(Date.UTC(2026, 11, 8, 14 + n, 0)).toISOString()
+/** Hours from the current hour, so the sample windows always sit around "now". */
+const HOUR = 3_600_000
+const BASE = Math.floor(Date.now() / HOUR) * HOUR
+const h = (n: number) => new Date(BASE + n * HOUR).toISOString()
+const hhmm = (n: number) => h(n).slice(11, 16)
 
 const SPECS: Spec[] = [
   {
@@ -29,17 +35,40 @@ const SPECS: Spec[] = [
     title: "SOL slides → BTC follows → ETH follows",
     category: "crypto",
     liquidity: 250,
-    volume: 4_182,
-    traders: 37,
+    volume: 0,
+    traders: 0,
+    image: "/markets/crypto.jpg",
+    series: { id: "sol-btc-eth", title: "SOL sell-off spreads", window: `${hhmm(1)}–${hhmm(4)} UTC` },
     first: 0.42,
     events: [
-      { id: "sol_down", label: "SOL ↓ 1%", windowStart: h(0), windowEnd: h(1), settlement: { kind: "pyth", feed: "Crypto.SOL/USD", rule: "SOL/USD at window end ≤ 99% of window start (Pyth, fully verified)" } },
-      { id: "btc_down", label: "BTC ↓ 0.5%", windowStart: h(1), windowEnd: h(2), settlement: { kind: "pyth", feed: "Crypto.BTC/USD", rule: "BTC/USD at window end ≤ 99.5% of window start" } },
-      { id: "eth_down", label: "ETH ↓ 1%", windowStart: h(2), windowEnd: h(3), settlement: { kind: "pyth", feed: "Crypto.ETH/USD", rule: "ETH/USD at window end ≤ 99% of window start" } },
+      { id: "sol_down", label: "SOL ↓ 1%", windowStart: h(1), windowEnd: h(2), settlement: { kind: "pyth", feed: "Crypto.SOL/USD", rule: "SOL/USD at window end ≤ 99% of window start (Pyth, fully verified)" } },
+      { id: "btc_down", label: "BTC ↓ 0.5%", windowStart: h(2), windowEnd: h(3), settlement: { kind: "pyth", feed: "Crypto.BTC/USD", rule: "BTC/USD at window end ≤ 99.5% of window start" } },
+      { id: "eth_down", label: "ETH ↓ 1%", windowStart: h(3), windowEnd: h(4), settlement: { kind: "pyth", feed: "Crypto.ETH/USD", rule: "ETH/USD at window end ≤ 99% of window start" } },
     ],
     links: [
       { ifHappened: 0.68, ifNot: 0.12 },
       { ifHappened: 0.74, ifNot: 0.09 },
+    ],
+  },
+  {
+    id: "8Rk4TnZq1YwPv6LdXc3HmJs7EbGa2UoQi9NtWe5BkFy",
+    chainId: "sol-btc-eth-late",
+    title: "SOL slides → BTC follows → ETH follows",
+    category: "crypto",
+    liquidity: 250,
+    volume: 0,
+    traders: 0,
+    first: 0.38,
+    image: "/markets/crypto.jpg",
+    series: { id: "sol-btc-eth", title: "SOL sell-off spreads", window: `${hhmm(7)}–${hhmm(10)} UTC` },
+    events: [
+      { id: "sol_down_late", label: "SOL ↓ 1%", windowStart: h(7), windowEnd: h(8), settlement: { kind: "pyth", feed: "Crypto.SOL/USD", rule: "SOL/USD at window end ≤ 99% of window start (Pyth, fully verified)" } },
+      { id: "btc_down_late", label: "BTC ↓ 0.5%", windowStart: h(8), windowEnd: h(9), settlement: { kind: "pyth", feed: "Crypto.BTC/USD", rule: "BTC/USD at window end ≤ 99.5% of window start" } },
+      { id: "eth_down_late", label: "ETH ↓ 1%", windowStart: h(9), windowEnd: h(10), settlement: { kind: "pyth", feed: "Crypto.ETH/USD", rule: "ETH/USD at window end ≤ 99% of window start" } },
+    ],
+    links: [
+      { ifHappened: 0.64, ifNot: 0.11 },
+      { ifHappened: 0.71, ifNot: 0.1 },
     ],
   },
   {
@@ -48,8 +77,9 @@ const SPECS: Spec[] = [
     title: "Fed holds → yields fall → dollar weakens → gold rallies",
     category: "economy",
     liquidity: 500,
-    volume: 12_940,
-    traders: 112,
+    volume: 0,
+    traders: 0,
+    image: "/markets/economy.jpg",
     first: 0.81,
     events: [
       { id: "fed_hold", label: "Fed holds", windowStart: h(-20), windowEnd: h(24), settlement: { kind: "news", rule: "Federal Reserve statement says the target range is unchanged; official source decides alone" } },
@@ -69,8 +99,9 @@ const SPECS: Spec[] = [
     title: "Tariff order signed → USD/JPY ↓ → Gold ↑ → BTC ↑",
     category: "politics",
     liquidity: 300,
-    volume: 7_405,
-    traders: 64,
+    volume: 0,
+    traders: 0,
+    image: "/markets/politics.jpg",
     first: 0.38,
     events: [
       { id: "tariff_signed", label: "Tariff order", windowStart: h(-48), windowEnd: h(20), settlement: { kind: "news", rule: "Two independent publishers quote the signing, or the official source alone" } },
@@ -90,8 +121,9 @@ const SPECS: Spec[] = [
     title: "Arsenal win → Saka scores → Over 2.5 goals",
     category: "sports",
     liquidity: 150,
-    volume: 2_376,
-    traders: 29,
+    volume: 0,
+    traders: 0,
+    image: "/markets/sports.jpg",
     first: 0.55,
     events: [
       { id: "ars_win", label: "Arsenal win", windowStart: h(5), windowEnd: h(8), settlement: { kind: "news", rule: "Final score from two independent sports publishers" } },
@@ -141,6 +173,8 @@ function summary(s: Spec): MarketSummary {
     volume: s.volume,
     traders: s.traders,
     events: s.events.map((e, i) => ({ ...e, probability: m[i], resolved: s.resolved?.[i] ?? null })),
+    image: s.image,
+    series: s.series,
   }
 }
 
@@ -180,19 +214,14 @@ export function demoDetail(id: string): MarketDetail | undefined {
     feeBps: 100,
     subsidy: Math.round(s.liquidity * Math.log(1 / Math.min(...chainPaths(s.first, s.links).map((p) => p.probability))) * 100) / 100,
     forecasts,
-    activity: [
-      { at: h(-0.1), kind: "trade", text: `Bought 12 × ${s.events[1].label} YES at 31¢`, sig: "4kVx…9QwE" },
-      { at: h(-0.4), kind: "trade", text: `Agent 7fQ…2Lm bought 3 × ${s.events[0].label} NO (within its 10 USDC cap)`, sig: "2Ppd…aT7c" },
-      { at: h(-1.5), kind: "open", text: `Opened at the agents' pooled forecast · b = ${s.liquidity} USDC`, sig: "3Nnw…Kd2s" },
-      { at: h(-2), kind: "seal", text: "5 forecasts sealed on Solana before the deadline", sig: "5wTz…oWi0" },
-    ],
+    activity: [],
   }
 }
 
 export const DEMO_POSITIONS: Position[] = [
   { marketId: SPECS[0].id, title: SPECS[0].title, event: { btc_down: true }, shares: 12, avgPrice: 0.31, price: 0.36 },
   { marketId: SPECS[0].id, title: SPECS[0].title, event: { sol_down: true, eth_down: true }, shares: 8, avgPrice: 0.22, price: 0.25 },
-  { marketId: SPECS[1].id, title: SPECS[1].title, event: { gold_up: true }, shares: 20, avgPrice: 0.41, price: 0.4 },
+  { marketId: SPECS[2].id, title: SPECS[2].title, event: { gold_up: true }, shares: 20, avgPrice: 0.41, price: 0.4 },
 ]
 
 export const DEMO_POLICY: AgentPolicyView = {
@@ -203,7 +232,7 @@ export const DEMO_POLICY: AgentPolicyView = {
   dailyCap: 50,
   spentToday: 17.4,
   killed: false,
-  allowedMarkets: [SPECS[0].id, SPECS[1].id],
+  allowedMarkets: [SPECS[0].id, SPECS[2].id],
   trades: 9,
 }
 
@@ -220,9 +249,9 @@ export const DEMO_ORACLE: OracleRecord[] = [
     sig: "3Jr8…uK2p",
   },
   {
-    at: h(-5),
+    at: h(-2),
     eventId: "sol_down_prev",
-    label: "SOL ↓ 1% (12:00–13:00)",
+    label: `SOL ↓ 1% (${hhmm(-3)}–${hhmm(-2)} UTC)`,
     kind: "pyth",
     outcome: false,
     detail: "Start 231.42 → end 230.18 (−0.54%). Needed ≤ −1.00%. Conf 0.03%, fully verified.",
@@ -231,7 +260,7 @@ export const DEMO_ORACLE: OracleRecord[] = [
     sig: "5Gq2…mW8e",
   },
   {
-    at: h(-9),
+    at: h(-1),
     eventId: "tariff_delay",
     label: "Tariff delay announced",
     kind: "news",
