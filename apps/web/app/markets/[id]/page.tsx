@@ -1,26 +1,44 @@
 "use client"
 
-import { use, useMemo, useState } from "react"
+import { Suspense, use, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { useWallet, useConnection } from "@solana/wallet-adapter-react"
 import { useWalletModal } from "@solana/wallet-adapter-react-ui"
 import { VersionedTransaction } from "@solana/web3.js"
 import { toast } from "sonner"
-import { useMarket, apiPost, API_BASE } from "@/lib/api"
+import { useMarket, useMarkets, apiPost, API_BASE } from "@/lib/api"
 import type { MarketDetail } from "@/lib/types"
 import { afterBuy, eventProbability, pathMask, quoteBuy } from "@/lib/lmsr"
 import { PageShell, DemoBadge } from "@/components/page-shell"
 import { pct } from "@/components/mini-chain"
+import { Stats } from "@/components/market-stats"
 import { cn } from "@/lib/utils"
 
 const CLUSTER = process.env.NEXT_PUBLIC_SOLANA_CLUSTER ?? "devnet"
 const explorer = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=${CLUSTER}`
+const hhmm = (iso: string) => new Date(iso).toUTCString().slice(17, 22)
 
 export default function MarketPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
+  return (
+    <Suspense fallback={<PageShell kicker="Market" title="LOADING…">{null}</PageShell>}>
+      <Market id={id} />
+    </Suspense>
+  )
+}
+
+function Market({ id }: { id: string }) {
   const { data, isLoading, error } = useMarket(id)
+  const list = useMarkets()
+  const q = useSearchParams()
   const m = data?.data
   const [selected, setSelected] = useState(0)
+
+  useEffect(() => {
+    const k = Number(q.get("event"))
+    if (m && Number.isInteger(k) && k >= 0 && k < m.events.length) setSelected(k)
+  }, [m, q])
 
   if (isLoading) return <PageShell kicker="Market" title="LOADING…">{null}</PageShell>
   if (error || !m)
@@ -30,30 +48,59 @@ export default function MarketPage({ params }: { params: Promise<{ id: string }>
       </PageShell>
     )
 
+  const siblings = m.series ? (list.data?.data ?? []).filter((s) => s.series?.id === m.series!.id) : []
+
   return (
     <PageShell
       kicker={`Market / ${m.category} / ${m.events.length} events · ${m.paths.length} paths`}
       title={m.title.toUpperCase()}
       aside={
-        <div className="flex flex-col items-start gap-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground md:items-end">
+        <div className="flex flex-col items-start gap-2 md:items-end">
           <DemoBadge show={data?.demo} />
-          <span>
-            <span className="text-foreground">{m.volume.toLocaleString()} USDC</span> traded · {m.traders} traders
-          </span>
-          <span>b = {m.liquidity} USDC · fee {(m.feeBps / 100).toFixed(2)}% · maker locked {m.subsidy} USDC</span>
+          <Stats m={m} />
         </div>
       }
     >
+      {(m.image || siblings.length > 1) && (
+        <div className="relative mb-10 overflow-hidden border border-border/60">
+          {m.image && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={m.image} alt="" className="h-40 w-full object-cover opacity-70 md:h-56" />
+          )}
+          <div className={cn("flex flex-wrap items-center gap-2 p-4", m.image && "absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background/80 to-transparent pt-12")}>
+            {siblings.length > 1 && m.series && (
+              <>
+                <span className="mr-1 font-mono text-[9px] uppercase tracking-widest text-muted-foreground">{m.series.title}: same chain, other windows</span>
+                {siblings.map((s) => (
+                  <Link
+                    key={s.id}
+                    href={`/markets/${s.id}`}
+                    className={cn(
+                      "border px-2 py-1 font-mono text-[10px] tracking-wider",
+                      s.id === m.id ? "border-accent text-accent" : "border-border bg-background/60 text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {s.series?.window}
+                  </Link>
+                ))}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="space-y-16 min-w-0">
+        <div className="min-w-0">
           <ChainView m={m} selected={selected} onSelect={setSelected} />
+        </div>
+        <div className="h-fit xl:sticky xl:top-24 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+          <Ticket m={m} selected={selected} onSelect={setSelected} demo={!!data?.demo} />
+        </div>
+        <div className="min-w-0 space-y-16">
           <Paths m={m} />
           <Forecasts m={m} />
           <Settlement m={m} />
           <Activity m={m} />
-        </div>
-        <div className="xl:sticky xl:top-24 h-fit">
-          <Ticket m={m} selected={selected} onSelect={setSelected} demo={!!data?.demo} />
         </div>
       </div>
     </PageShell>
@@ -63,58 +110,90 @@ export default function MarketPage({ params }: { params: Promise<{ id: string }>
 function Section({ n, title, children, note }: { n: string; title: string; children: React.ReactNode; note?: string }) {
   return (
     <section>
-      <div className="mb-6 flex items-end justify-between gap-4 border-b border-border/50 pb-3">
+      <div className="mb-6 border-b border-border/50 pb-3 md:flex md:items-end md:justify-between md:gap-4">
         <h2 className="font-display text-3xl tracking-tight">
-          <span className="mr-3 font-mono text-[10px] tracking-[0.3em] text-accent align-middle">{n}</span>
+          <span className="mr-3 align-middle font-mono text-[10px] tracking-[0.3em] text-accent">{n}</span>
           {title}
         </h2>
-        {note && <span className="hidden md:block font-mono text-[10px] text-muted-foreground">{note}</span>}
+        {note && <span className="mt-1 block font-mono text-[10px] text-muted-foreground">{note}</span>}
       </div>
       {children}
     </section>
   )
 }
 
-function ChainView({ m, selected, onSelect }: { m: MarketDetail; selected: number; onSelect: (i: number) => void }) {
+function Tile({ e, active }: { e: MarketDetail["events"][number]; active: boolean }) {
   return (
-    <Section n="01" title="The chain" note="Click an event to trade it">
-      <div className="-mx-6 flex items-stretch gap-y-8 overflow-x-auto px-6 pb-2 md:mx-0 md:flex-wrap md:px-0">
+    <div
+      className={cn(
+        "relative h-24 w-10 shrink-0 rounded-md border bg-gradient-to-br from-secondary to-card transition-transform",
+        e.resolved !== null ? "origin-bottom-right rotate-[20deg] border-border opacity-60" : active ? "border-accent" : "border-foreground/70 group-hover:-rotate-3",
+      )}
+    >
+      <span className="absolute inset-x-1.5 top-1/2 h-px bg-foreground/40" />
+      {[22, 34, 66, 78].map((t) => (
+        <span key={t} className="absolute left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-foreground/80" style={{ top: `${t}%` }} />
+      ))}
+    </div>
+  )
+}
+
+function ChainView({ m, selected, onSelect }: { m: MarketDetail; selected: number; onSelect: (i: number) => void }) {
+  const odds = (e: MarketDetail["events"][number]) => (e.resolved === null ? pct(e.probability) : e.resolved ? "YES" : "NO")
+  const source = (e: MarketDetail["events"][number]) => `${e.settlement.kind === "pyth" ? "Pyth" : "News oracle"} · ${hhmm(e.windowStart)}–${hhmm(e.windowEnd)} UTC`
+  return (
+    <Section n="01" title="The chain" note="Tap an event to trade it. Each one moves the odds of the next.">
+      {/* phones: vertical list */}
+      <ol className="space-y-2 md:hidden">
+        {m.events.map((e, i) => {
+          const link = i > 0 ? m.links[i - 1] : null
+          return (
+            <li key={e.id}>
+              {link && (
+                <div className="ml-5 border-l border-accent/50 py-2 pl-4 font-mono text-[10px] text-muted-foreground">
+                  If {m.events[i - 1].label} happens: <span className="text-foreground">{pct(link.ifHappened)}</span> · if not: {pct(link.ifNot)}
+                </div>
+              )}
+              <button
+                onClick={() => onSelect(i)}
+                className={cn("flex w-full items-center gap-4 border p-3 text-left", selected === i ? "border-accent bg-accent/[0.06]" : "border-border/60")}
+              >
+                <span className="w-8 font-mono text-[10px] text-muted-foreground">{String(i + 1).padStart(2, "0")}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-mono text-[12px] uppercase tracking-wider">{e.label}</span>
+                  <span className="block font-mono text-[9px] uppercase tracking-widest text-muted-foreground">{source(e)}</span>
+                </span>
+                <span className={cn("font-display text-3xl", e.resolved === null ? "text-accent" : "text-muted-foreground")}>{odds(e)}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+
+      {/* desktop: horizontal chain */}
+      <div className="hidden items-stretch gap-y-8 md:flex md:flex-wrap">
         {m.events.map((e, i) => {
           const link = i > 0 ? m.links[i - 1] : null
           return (
             <div key={e.id} className="flex items-stretch">
               {link && (
-                <div className="flex w-28 shrink-0 flex-col items-center justify-center gap-1 px-2 font-mono text-[10px] text-muted-foreground">
-                  <span className="text-foreground/80">if yes → {pct(link.ifHappened)}</span>
+                <div className="flex w-28 shrink-0 flex-col items-center justify-center gap-1 px-2 text-center font-mono text-[10px] text-muted-foreground">
+                  <span className="text-foreground/80">if it happens → {pct(link.ifHappened)}</span>
                   <span className="h-px w-full bg-gradient-to-r from-border via-accent/60 to-border" />
-                  <span>if no → {pct(link.ifNot)}</span>
+                  <span>if not → {pct(link.ifNot)}</span>
                 </div>
               )}
               <button
                 onClick={() => onSelect(i)}
                 className={cn(
-                  "group flex w-36 shrink-0 flex-col items-center gap-3 border p-4 transition-colors",
+                  "group flex w-40 shrink-0 flex-col items-center gap-3 border p-4 transition-colors",
                   selected === i ? "border-accent bg-accent/[0.06]" : "border-border/60 hover:border-foreground/40",
                 )}
               >
-                <span className={cn("font-display text-4xl leading-none", e.resolved === null ? "text-accent" : "text-muted-foreground")}>
-                  {e.resolved === null ? pct(e.probability) : e.resolved ? "YES" : "NO"}
-                </span>
-                <div
-                  className={cn(
-                    "relative h-24 w-10 rounded-md border bg-gradient-to-br from-secondary to-card transition-transform",
-                    e.resolved !== null ? "rotate-[20deg] origin-bottom-right border-border opacity-60" : "border-foreground/70 group-hover:-rotate-3",
-                  )}
-                >
-                  <span className="absolute inset-x-1.5 top-1/2 h-px bg-foreground/40" />
-                  {[22, 34, 66, 78].map((t) => (
-                    <span key={t} className="absolute left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-foreground/80" style={{ top: `${t}%` }} />
-                  ))}
-                </div>
+                <span className={cn("font-display text-4xl leading-none", e.resolved === null ? "text-accent" : "text-muted-foreground")}>{odds(e)}</span>
+                <Tile e={e} active={selected === i} />
                 <span className="text-center font-mono text-[11px] uppercase tracking-wider">{e.label}</span>
-                <span className="font-mono text-[9px] uppercase tracking-widest text-muted-foreground">
-                  {e.settlement.kind === "pyth" ? "Pyth" : "News oracle"} · {new Date(e.windowEnd).toUTCString().slice(17, 22)} UTC
-                </span>
+                <span className="text-center font-mono text-[9px] uppercase tracking-widest text-muted-foreground">{source(e)}</span>
               </button>
             </div>
           )
@@ -127,16 +206,20 @@ function ChainView({ m, selected, onSelect }: { m: MarketDetail; selected: numbe
 function Paths({ m }: { m: MarketDetail }) {
   const top = m.paths.slice(0, 8)
   return (
-    <Section n="02" title="Every path" note="One market maker prices all of them; they always sum to 100%">
+    <Section n="02" title="Every way it can play out" note="One market maker prices all of them, so they always add up to 100%">
+      <div className="mb-3 flex gap-4 font-mono text-[10px] text-muted-foreground">
+        <span><span className="text-emerald-400">✓</span> happens</span>
+        <span><span className="text-red-400">✕</span> doesn&apos;t happen</span>
+      </div>
       <div className="space-y-2">
         {top.map((p) => (
-          <div key={p.path} className="grid grid-cols-[minmax(0,1fr)_4rem] items-center gap-4">
-            <div className="relative h-8 border border-border/40">
+          <div key={p.path} className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-3">
+            <div className="relative min-h-8 border border-border/40">
               <div className="absolute inset-y-0 left-0 bg-accent/20" style={{ width: `${Math.max(1, p.probability * 100)}%` }} />
-              <div className="relative flex h-full items-center gap-3 px-3 font-mono text-[11px]">
+              <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 font-mono text-[11px]">
                 {p.path.split("").map((b, i) => (
-                  <span key={i} className={b === "1" ? "text-foreground" : "text-muted-foreground line-through decoration-muted-foreground/60"}>
-                    {m.events[i].label}
+                  <span key={i} className={b === "1" ? "text-foreground" : "text-muted-foreground"}>
+                    <span className={b === "1" ? "text-emerald-400" : "text-red-400"}>{b === "1" ? "✓" : "✕"}</span> {m.events[i].label}
                   </span>
                 ))}
               </div>
@@ -144,27 +227,28 @@ function Paths({ m }: { m: MarketDetail }) {
             <span className="text-right font-mono text-xs">{pct(p.probability)}</span>
           </div>
         ))}
-        {m.paths.length > top.length && (
-          <p className="font-mono text-[10px] text-muted-foreground">+ {m.paths.length - top.length} less likely paths</p>
-        )}
+        {m.paths.length > top.length && <p className="font-mono text-[10px] text-muted-foreground">+ {m.paths.length - top.length} less likely paths</p>}
       </div>
     </Section>
   )
 }
 
 function Forecasts({ m }: { m: MarketDetail }) {
+  const label = (id: string) => m.events.find((e) => e.id === id)?.label
+  const skill = (s: number | null) => (s === null ? "—" : `${s > 0 ? "+" : ""}${s.toFixed(3)}`)
+  const skillColor = (s: number | null) => ((s ?? 0) > 0 ? "text-emerald-400" : (s ?? 0) < 0 ? "text-red-400" : "text-muted-foreground")
   return (
-    <Section n="03" title="AI forecasters" note="Sealed on Solana before the deadline; graded per link against the baseline">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[640px] font-mono text-[11px]">
+    <Section n="03" title="AI forecasters" note="Each forecast is sealed on Solana before the deadline, then scored link by link against a baseline">
+      <div className="hidden md:block">
+        <table className="w-full font-mono text-[11px]">
           <thead>
             <tr className="text-left text-[9px] uppercase tracking-widest text-muted-foreground">
               <th className="pb-3 font-normal">Agent</th>
               <th className="pb-3 font-normal">{m.events[0].label}</th>
               {m.links.map((l) => (
-                <th key={l.to} className="pb-3 font-normal">{m.events.find((e) => e.id === l.to)?.label} | yes</th>
+                <th key={l.to} className="pb-3 font-normal">{label(l.to)} if previous happens</th>
               ))}
-              <th className="pb-3 font-normal text-right">Skill</th>
+              <th className="pb-3 text-right font-normal" title="Positive means it beat the baseline">Score</th>
             </tr>
           </thead>
           <tbody>
@@ -178,13 +262,34 @@ function Forecasts({ m }: { m: MarketDetail }) {
                 {f.links.map((l) => (
                   <td key={l.to} className="py-3">{pct(l.ifHappened)}</td>
                 ))}
-                <td className={cn("py-3 text-right", (f.skill ?? 0) > 0 ? "text-emerald-400" : (f.skill ?? 0) < 0 ? "text-red-400" : "text-muted-foreground")}>
-                  {f.skill === null ? "—" : `${f.skill > 0 ? "+" : ""}${f.skill.toFixed(3)}`}
-                </td>
+                <td className={cn("py-3 text-right", skillColor(f.skill))}>{skill(f.skill)}</td>
               </tr>
             ))}
           </tbody>
         </table>
+      </div>
+      <div className="space-y-3 md:hidden">
+        {m.forecasts.map((f) => (
+          <div key={f.agent} className="border border-border/50 p-3 font-mono text-[11px]">
+            <div className="flex items-baseline justify-between">
+              <span className="text-foreground">{f.agent}</span>
+              <span className={skillColor(f.skill)}>Score {skill(f.skill)}</span>
+            </div>
+            <div className="text-[9px] uppercase tracking-widest text-muted-foreground">{f.role}</div>
+            <dl className="mt-2 space-y-1">
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">{m.events[0].label}</dt>
+                <dd>{pct(f.first)}</dd>
+              </div>
+              {f.links.map((l) => (
+                <div key={l.to} className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">{label(l.to)} if previous happens</dt>
+                  <dd>{pct(l.ifHappened)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
       </div>
     </Section>
   )
@@ -196,8 +301,8 @@ function Settlement({ m }: { m: MarketDetail }) {
       <ol className="grid gap-4 md:grid-cols-2">
         {m.events.map((e, i) => (
           <li key={e.id} className="border border-border/50 p-4">
-            <div className="flex items-baseline justify-between font-mono text-[10px] uppercase tracking-widest">
-              <span className="text-muted-foreground">Event {i + 1}</span>
+            <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono text-[10px] uppercase tracking-widest">
+              <span className="text-muted-foreground">Event {i + 1} · {hhmm(e.windowStart)}–{hhmm(e.windowEnd)} UTC</span>
               <span className={e.settlement.kind === "pyth" ? "text-accent" : "text-foreground/70"}>
                 {e.settlement.kind === "pyth" ? `Pyth · ${e.settlement.feed}` : "News oracle"}
               </span>
@@ -205,7 +310,7 @@ function Settlement({ m }: { m: MarketDetail }) {
             <div className="mt-2 font-display text-2xl">{e.label}</div>
             <p className="mt-2 font-mono text-[11px] leading-relaxed text-muted-foreground">{e.settlement.rule}</p>
             <p className="mt-3 font-mono text-[9px] uppercase tracking-widest text-muted-foreground/70">
-              {e.settlement.kind === "pyth" ? "Permissionless: anyone posts the print, the program checks it" : "Resolver posts the hash of a replayable settlement record"}
+              {e.settlement.kind === "pyth" ? "Anyone can post the price; the program checks it" : "The resolver posts a record anyone can replay"}
             </p>
           </li>
         ))}
@@ -217,15 +322,21 @@ function Settlement({ m }: { m: MarketDetail }) {
 function Activity({ m }: { m: MarketDetail }) {
   return (
     <Section n="05" title="On-chain activity">
-      <ul className="divide-y divide-border/40 font-mono text-[11px]">
-        {m.activity.map((a, i) => (
-          <li key={i} className="flex items-center gap-4 py-3">
-            <span className="w-14 text-[9px] uppercase tracking-widest text-accent">{a.kind}</span>
-            <span className="flex-1 text-foreground/85">{a.text}</span>
-            <span className="text-muted-foreground">{a.sig}</span>
-          </li>
-        ))}
-      </ul>
+      {m.activity.length === 0 ? (
+        <p className="border border-dashed border-border p-5 font-mono text-[11px] text-muted-foreground">No trades yet. The first buy shows up here with its Solana transaction.</p>
+      ) : (
+        <ul className="divide-y divide-border/40 font-mono text-[11px]">
+          {m.activity.map((a, i) => (
+            <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
+              <span className="w-14 text-[9px] uppercase tracking-widest text-accent">{a.kind}</span>
+              <span className="min-w-0 flex-1 text-foreground/85">{a.text}</span>
+              <a href={explorer(a.sig)} target="_blank" rel="noreferrer" className="truncate text-muted-foreground hover:text-accent">
+                {a.sig.slice(0, 8)}…
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
     </Section>
   )
 }
@@ -234,30 +345,37 @@ function Ticket({ m, selected, onSelect, demo }: { m: MarketDetail; selected: nu
   const { publicKey, signTransaction } = useWallet()
   const { connection } = useConnection()
   const { setVisible } = useWalletModal()
+  const q = useSearchParams()
+  const [mode, setMode] = useState<"one" | "path">(q.get("path") === "1" ? "path" : "one")
   const [yes, setYes] = useState(true)
-  const [onlyIfPrev, setOnlyIfPrev] = useState(false)
-  const [shares, setShares] = useState(5)
+  const [shares, setShares] = useState(() => {
+    const s = Number(q.get("shares"))
+    return Number.isFinite(s) && s > 0 ? Math.floor(s) : 5
+  })
   const [busy, setBusy] = useState(false)
 
-  const probs = useMemo(() => {
-    // paths are sorted by probability; index them by path string in state order for the math
-    return m.paths.map((p) => p.probability)
-  }, [m.paths])
-  const select = useMemo(() => {
-    const s: Record<number, boolean> = { [selected]: yes }
-    if (onlyIfPrev && selected > 0) s[selected - 1] = true
-    return s
-  }, [selected, yes, onlyIfPrev])
+  const ev = m.events[selected]
+  const prev = selected > 0 ? m.events[selected - 1] : undefined
+  const pathMode = mode === "path" && !!prev && prev.resolved === null
+
+  const probs = useMemo(() => m.paths.map((p) => p.probability), [m.paths])
+  const select = useMemo<Record<number, boolean>>(
+    () => (pathMode ? { [selected - 1]: true, [selected]: true } : { [selected]: yes }),
+    [pathMode, selected, yes],
+  )
   const mask = useMemo(() => pathMask(m.paths, select), [m.paths, select])
   const price = eventProbability(probs, mask)
   const cost = shares > 0 ? quoteBuy(probs, mask, shares, m.liquidity) : 0
   const fee = cost * (m.feeBps / 10_000)
   const after = shares > 0 ? eventProbability(afterBuy(probs, mask, shares, m.liquidity), mask) : price
-  const ev = m.events[selected]
+  const pYes = eventProbability(probs, pathMask(m.paths, { [selected]: true }))
+  const pPrev = prev ? eventProbability(probs, pathMask(m.paths, { [selected - 1]: true })) : 1
+  const ifPrev = prev && pPrev > 0 ? eventProbability(probs, pathMask(m.paths, { [selected - 1]: true, [selected]: true })) / pPrev : undefined
+  const betLabel = pathMode ? `${prev!.label} AND ${ev.label}` : `${ev.label}: ${yes ? "YES" : "NO"}`
 
   async function buy() {
     if (!publicKey || !signTransaction) return setVisible(true)
-    if (demo) return toast.error("The API is offline, so this is demo data: start the API to trade on devnet.")
+    if (demo) return toast.error("Live trading is not connected yet, so these are sample prices. Try again soon.")
     setBusy(true)
     try {
       const { tx } = await apiPost<{ tx: string }>("/api/tx/buy", {
@@ -283,12 +401,29 @@ function Ticket({ m, selected, onSelect, demo }: { m: MarketDetail; selected: nu
     <div className="border border-border bg-card/60 backdrop-blur-sm">
       <div className="border-b border-border px-5 py-4">
         <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-accent">Trade ticket</span>
+        <div className="mt-3 grid grid-cols-2 border border-border font-mono text-[10px] uppercase tracking-widest">
+          {(["one", "path"] as const).map((k) => (
+            <button
+              key={k}
+              onClick={() => {
+                setMode(k)
+                if (k === "path" && selected === 0) onSelect(1)
+              }}
+              className={cn("py-2 transition-colors", mode === k ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground")}
+            >
+              {k === "one" ? "One event" : "Path bet"}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
+          {mode === "one" ? "Bet on a single event, whatever happens before it." : "Bet that two events in a row both happen. Cheaper, pays only on that path."}
+        </p>
         <div className="mt-3 flex flex-wrap gap-1.5">
           {m.events.map((e, i) => (
             <button
               key={e.id}
               onClick={() => onSelect(i)}
-              disabled={e.resolved !== null}
+              disabled={e.resolved !== null || (mode === "path" && i === 0)}
               className={cn(
                 "border px-2 py-1 font-mono text-[10px] uppercase tracking-wider transition-colors disabled:opacity-40",
                 selected === i ? "border-accent text-accent" : "border-border text-muted-foreground hover:text-foreground",
@@ -301,28 +436,38 @@ function Ticket({ m, selected, onSelect, demo }: { m: MarketDetail; selected: nu
       </div>
 
       <div className="space-y-5 px-5 py-5">
-        <div className="grid grid-cols-2 gap-2">
-          {[true, false].map((v) => (
-            <button
-              key={String(v)}
-              onClick={() => setYes(v)}
-              className={cn(
-                "border py-3 font-display text-2xl tracking-wide transition-colors",
-                yes === v ? (v ? "border-emerald-400/80 bg-emerald-400/10 text-emerald-300" : "border-red-400/80 bg-red-400/10 text-red-300") : "border-border text-muted-foreground",
-              )}
-            >
-              {v ? "YES" : "NO"} {pct(eventProbability(probs, pathMask(m.paths, { ...select, [selected]: v })))}
-            </button>
-          ))}
-        </div>
-
-        {selected > 0 && (
-          <label className="flex cursor-pointer items-start gap-3 font-mono text-[11px] text-muted-foreground">
-            <input type="checkbox" checked={onlyIfPrev} onChange={(e) => setOnlyIfPrev(e.target.checked)} className="mt-0.5 accent-[var(--accent)]" />
-            <span>
-              Only if <span className="text-foreground">{m.events[selected - 1].label}</span> happens first (a path bet: cheaper, pays only on that path)
-            </span>
-          </label>
+        {pathMode ? (
+          <div className="space-y-2">
+            <div className="border border-emerald-400/80 bg-emerald-400/10 p-3 text-emerald-300">
+              <div className="font-mono text-[9px] uppercase tracking-widest">Both happen</div>
+              <div className="font-display text-2xl tracking-wide">
+                {prev!.label} → {ev.label} · {pct(price)}
+              </div>
+            </div>
+            {ifPrev !== undefined && (
+              <p className="font-mono text-[10px] text-muted-foreground">
+                {ev.label} if {prev!.label} happens: <span className="text-foreground">{pct(ifPrev)}</span> (on its own: {pct(pYes)})
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            {[true, false].map((v) => (
+              <button
+                key={String(v)}
+                onClick={() => setYes(v)}
+                className={cn(
+                  "border py-3 font-display text-2xl tracking-wide transition-colors",
+                  yes === v ? (v ? "border-emerald-400/80 bg-emerald-400/10 text-emerald-300" : "border-red-400/80 bg-red-400/10 text-red-300") : "border-border text-muted-foreground",
+                )}
+              >
+                {v ? "YES" : "NO"} {pct(v ? pYes : 1 - pYes)}
+              </button>
+            ))}
+          </div>
+        )}
+        {mode === "path" && !pathMode && (
+          <p className="font-mono text-[10px] text-muted-foreground">Pick an event whose previous event is still open.</p>
         )}
 
         <div>
@@ -345,38 +490,43 @@ function Ticket({ m, selected, onSelect, demo }: { m: MarketDetail; selected: nu
 
         <dl className="space-y-2 border-t border-border/60 pt-4 font-mono text-[11px]">
           {[
+            ["You bet on", betLabel],
             ["You pay", `${(cost + fee).toFixed(2)} USDC`],
-            ["Avg price", shares ? `${((cost / shares) * 100).toFixed(1)}¢` : "—"],
+            ["Avg price", shares ? `${((cost / shares) * 100).toFixed(1)}¢ a share` : "—"],
             ["Pays if right", `${shares.toFixed(0)} USDC`],
-            ["Chance after", `${(price * 100).toFixed(1)}% → ${(after * 100).toFixed(1)}%`],
+            ["Chance after your buy", `${(price * 100).toFixed(1)}% → ${(after * 100).toFixed(1)}%`],
           ].map(([k, v]) => (
-            <div key={k} className="flex justify-between">
-              <dt className="text-muted-foreground">{k}</dt>
-              <dd className="text-foreground">{v}</dd>
+            <div key={k} className="flex justify-between gap-4">
+              <dt className="shrink-0 text-muted-foreground">{k}</dt>
+              <dd className="text-right text-foreground">{v}</dd>
             </div>
           ))}
         </dl>
 
         <button
           onClick={buy}
-          disabled={busy || shares <= 0 || ev.resolved !== null}
+          disabled={busy || shares <= 0 || ev.resolved !== null || (mode === "path" && !pathMode)}
           className="w-full bg-accent py-3 font-mono text-xs uppercase tracking-widest text-accent-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
         >
-          {!publicKey ? "Connect wallet to buy" : busy ? "Waiting for wallet…" : `Buy ${yes ? "YES" : "NO"} · ${ev.label}`}
+          {!publicKey ? "Connect wallet to buy" : busy ? "Waiting for wallet…" : "Buy"}
         </button>
 
         <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-widest">
-          <button
-            onClick={() => {
-              navigator.clipboard.writeText(blink)
-              toast.success("Blink link copied: anyone can trade this market from X or their wallet")
-            }}
-            className="text-muted-foreground hover:text-accent"
-          >
-            Share as Blink ↗
-          </button>
+          {API_BASE ? (
+            <button
+              onClick={() => {
+                navigator.clipboard.writeText(blink)
+                toast.success("Blink link copied: anyone can trade this market from X or their wallet")
+              }}
+              className="text-muted-foreground hover:text-accent"
+            >
+              Share as Blink ↗
+            </button>
+          ) : (
+            <span />
+          )}
           <Link href="/agent" className="text-muted-foreground hover:text-accent">
-            Ask the agent →
+            Get advice →
           </Link>
         </div>
       </div>
