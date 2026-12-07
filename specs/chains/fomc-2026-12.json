@@ -1,0 +1,63 @@
+{
+  "id": "fomc-2026-12",
+  "title": "FOMC decision (Dec 9, 2026, 2:00pm ET) -> yields -> dollar -> BTC -> SOL",
+  "commitDeadline": "2026-12-09T18:30:00Z",
+  "nodes": [
+    {
+      "id": "us2y_up",
+      "label": "US 2-yr yield up >= 5bp in the hour after the decision",
+      "parent": null,
+      "linkType": "root:fomc->us2y",
+      "source": {
+        "kind": "pyth_move",
+        "feedId": "0x7d01ec0cb9d38918cd497f97b24cb6cea5552993f5da05863886e6a2d33ee0aa",
+        "symbol": "InterestRate.US2Y",
+        "direction": "up",
+        "threshold": { "unit": "abs", "value": 0.05 }
+      },
+      "window": { "start": "2026-12-09T19:00:00Z", "end": "2026-12-09T20:00:00Z" }
+    },
+    {
+      "id": "dxy_up",
+      "label": "Dollar index up >= 0.15% in the next hour",
+      "parent": "us2y_up",
+      "linkType": "us2y->dxy",
+      "source": {
+        "kind": "pyth_move",
+        "feedId": "0x710afe0041a07156bfd71971160c78a326bf8121403e0d4e140d06bea0353b7f",
+        "symbol": "FX.USDXY",
+        "direction": "up",
+        "threshold": { "unit": "pct", "value": 0.15 }
+      },
+      "window": { "start": "2026-12-09T20:00:00Z", "end": "2026-12-09T21:00:00Z" }
+    },
+    {
+      "id": "btc_down",
+      "label": "BTC down >= 0.75% in the next 2 hours",
+      "parent": "dxy_up",
+      "linkType": "dxy->btc",
+      "source": {
+        "kind": "pyth_move",
+        "feedId": "0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
+        "symbol": "Crypto.BTC/USD",
+        "direction": "down",
+        "threshold": { "unit": "pct", "value": 0.75 }
+      },
+      "window": { "start": "2026-12-09T21:00:00Z", "end": "2026-12-09T23:00:00Z" }
+    },
+    {
+      "id": "sol_down",
+      "label": "SOL down >= 1.5% in the next 4 hours",
+      "parent": "btc_down",
+      "linkType": "btc->sol",
+      "source": {
+        "kind": "pyth_move",
+        "feedId": "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
+        "symbol": "Crypto.SOL/USD",
+        "direction": "down",
+        "threshold": { "unit": "pct", "value": 1.5 }
+      },
+      "window": { "start": "2026-12-09T23:00:00Z", "end": "2026-12-10T03:00:00Z" }
+    }
+  ]
+}

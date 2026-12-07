@@ -1,0 +1,87 @@
+{
+  "id": "fomc-dec-2026-usdjpy-gold-btc-eth",
+  "title": "FOMC Dec 9: dollar → gold → BTC → ETH",
+  "commitDeadline": "2026-12-09T18:30:00Z",
+  "nodes": [
+    {
+      "id": "usdjpy_up",
+      "label": "USD/JPY up ≥ 0.20% after the decision",
+      "parent": null,
+      "linkType": "root:fomc->usdjpy",
+      "source": {
+        "kind": "pyth_move",
+        "feedId": "0xef2c98c804ba503c6a707e38be4dfbb16683775f195b091252bf24693042fd52",
+        "symbol": "FX.USD/JPY",
+        "direction": "up",
+        "threshold": {
+          "unit": "pct",
+          "value": 0.2
+        }
+      },
+      "window": {
+        "start": "2026-12-09T19:00:00Z",
+        "end": "2026-12-09T20:00:00Z"
+      }
+    },
+    {
+      "id": "xau_down",
+      "label": "Gold down ≥ 0.30%",
+      "parent": "usdjpy_up",
+      "linkType": "usdjpy->xau",
+      "source": {
+        "kind": "pyth_move",
+        "feedId": "0x765d2ba906dbc32ca17cc11f5310a89e9ee1f6420508c63861f2f8ba4ee34bb2",
+        "symbol": "Metal.XAU/USD",
+        "direction": "down",
+        "threshold": {
+          "unit": "pct",
+          "value": 0.3
+        }
+      },
+      "window": {
+        "start": "2026-12-09T20:00:00Z",
+        "end": "2026-12-09T21:00:00Z"
+      }
+    },
+    {
+      "id": "btc_down",
+      "label": "BTC down ≥ 0.75%",
+      "parent": "xau_down",
+      "linkType": "xau->btc",
+      "source": {
+        "kind": "pyth_move",
+        "feedId": "0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
+        "symbol": "Crypto.BTC/USD",
+        "direction": "down",
+        "threshold": {
+          "unit": "pct",
+          "value": 0.75
+        }
+      },
+      "window": {
+        "start": "2026-12-09T21:00:00Z",
+        "end": "2026-12-09T23:00:00Z"
+      }
+    },
+    {
+      "id": "eth_down",
+      "label": "ETH down ≥ 1.00%",
+      "parent": "btc_down",
+      "linkType": "btc->eth",
+      "source": {
+        "kind": "pyth_move",
+        "feedId": "0xff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace",
+        "symbol": "Crypto.ETH/USD",
+        "direction": "down",
+        "threshold": {
+          "unit": "pct",
+          "value": 1.0
+        }
+      },
+      "window": {
+        "start": "2026-12-09T23:00:00Z",
+        "end": "2026-12-10T03:00:00Z"
+      }
+    }
+  ]
+}

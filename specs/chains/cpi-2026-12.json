@@ -1,0 +1,79 @@
+{
+  "id": "cpi-2026-12",
+  "title": "November CPI (Dec 10, 2026, 8:30am ET) -> January cut odds -> dollar -> SOL",
+  "commitDeadline": "2026-12-10T13:00:00Z",
+  "nodes": [
+    {
+      "id": "cpi_hot",
+      "label": "CPI YoY at or above the pre-registered threshold (set to consensus before registering)",
+      "parent": null,
+      "linkType": "root:cpi",
+      "source": {
+        "kind": "release_value",
+        "series": "BLS CUUR0000SA0 YoY 2026-11",
+        "comparator": ">=",
+        "value": 3.0
+      },
+      "window": {
+        "start": "2026-12-10T13:30:00Z",
+        "end": "2026-12-10T13:35:00Z"
+      }
+    },
+    {
+      "id": "jan_cut_odds_down",
+      "label": "Kalshi January cut probability down >= 5pp by 10:30am ET",
+      "parent": "cpi_hot",
+      "linkType": "cpi->cut_odds",
+      "source": {
+        "kind": "kalshi_shift",
+        "marketTicker": "SET_BEFORE_REGISTERING",
+        "direction": "down",
+        "minChangePp": 5
+      },
+      "window": {
+        "start": "2026-12-10T13:35:00Z",
+        "end": "2026-12-10T15:30:00Z"
+      }
+    },
+    {
+      "id": "eurusd_down",
+      "label": "EUR/USD down >= 0.15% in the next 90 minutes (dollar up)",
+      "parent": "jan_cut_odds_down",
+      "linkType": "cut_odds->eurusd",
+      "source": {
+        "kind": "pyth_move",
+        "feedId": "0xa995d00bb36a63cef7fd2c287dc105fc8f3d93779f062f09551b0af3e81ec30b",
+        "symbol": "FX.EUR/USD",
+        "direction": "down",
+        "threshold": {
+          "unit": "pct",
+          "value": 0.15
+        }
+      },
+      "window": {
+        "start": "2026-12-10T15:30:00Z",
+        "end": "2026-12-10T17:00:00Z"
+      }
+    },
+    {
+      "id": "btc_down",
+      "label": "BTC down >= 0.75% in the next 4 hours",
+      "parent": "eurusd_down",
+      "linkType": "eurusd->btc",
+      "source": {
+        "kind": "pyth_move",
+        "feedId": "0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
+        "symbol": "Crypto.BTC/USD",
+        "direction": "down",
+        "threshold": {
+          "unit": "pct",
+          "value": 0.75
+        }
+      },
+      "window": {
+        "start": "2026-12-10T17:00:00Z",
+        "end": "2026-12-10T21:00:00Z"
+      }
+    }
+  ]
+}
