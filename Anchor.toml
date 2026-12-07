@@ -1,0 +1,19 @@
+[toolchain]
+anchor_version = "1.2.2"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+domino_market = "49XEAF6YUSYQaWdLt96SyJwvbHnNMydCda9JnocYZSWC"
+
+[programs.devnet]
+domino_market = "49XEAF6YUSYQaWdLt96SyJwvbHnNMydCda9JnocYZSWC"
+
+[provider]
+cluster = "devnet"
+wallet = "keys/deployer-keypair.json"
+
+[scripts]
+test = "cargo test -p domino-market"
