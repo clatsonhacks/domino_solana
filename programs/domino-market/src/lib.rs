@@ -536,7 +536,7 @@ pub mod domino_market {
         nodes: Vec<NodeRule>,
     ) -> Result<()> {
         let n = nodes.len();
-        require!((2..=MAX_NODES).contains(&n), DominoError::BadParams);
+        require!((1..=MAX_NODES).contains(&n), DominoError::BadParams);
         require!(fee_bps <= MAX_FEE_BPS && b > 0, DominoError::BadParams);
         let init = lmsr::init_weights(n as u8, &probs_ppb).map_err(|_| error!(DominoError::BadParams))?;
         let subsidy = lmsr::required_subsidy(b, &probs_ppb).map_err(m)?;

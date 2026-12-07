@@ -106,7 +106,7 @@ export const ChainSpec = z
     /** Forecasts must be committed before this time. */
     commitDeadline: isoTime,
     /** At most 8 nodes, so a full reveal (with rationales) always stays small enough to hash and store off-chain cheaply. */
-    nodes: z.array(ChainNode).min(2).max(8),
+    nodes: z.array(ChainNode).min(1).max(8),
   })
   .superRefine((spec, ctx) => {
     const byId = new Map(spec.nodes.map((n) => [n.id, n]));
