@@ -1,0 +1,10 @@
+[package]
+name = "domino-math"
+version = "0.1.0"
+description = "Q60 fixed-point LMSR over the paths of a Domino chain"
+edition = "2021"
+
+[lib]
+name = "domino_math"
+
+[dependencies]
