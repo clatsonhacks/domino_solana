@@ -1,38 +1,44 @@
 "use client"
 
-import { Suspense, useMemo, useState } from "react"
+import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import { useMarketDetails, apiPost, ApiError } from "@/lib/api"
 import type { Category, MarketDetail } from "@/lib/types"
+import { draftLocal, feedName, FEEDS, MAX_EVENTS, nextHour, NEWS_REASON, PYTH_REASON, type DraftResult, type MarketSpec } from "@/lib/draft"
 import { PageShell } from "@/components/page-shell"
 import { cn } from "@/lib/utils"
 
-const FEEDS = ["Crypto.SOL/USD", "Crypto.BTC/USD", "Crypto.ETH/USD", "Metal.XAU/USD", "FX.USD/JPY", "FX.USDXY", "Rates.US2Y"]
 const CATS: Category[] = ["crypto", "economy", "politics", "sports"]
+const HOUR = 3_600_000
+
+const EXAMPLES = ["SOL drops 1% in the next hour, then BTC follows", "Will the Fed hold rates on Dec 17?", "Gold up 0.5% by Friday, then USD/JPY down 0.3%"]
 
 interface Draft {
   label: string
   kind: "pyth" | "news"
   feed: string
   rule: string
+  /** "YYYY-MM-DDTHH:mm" in UTC (the value of a datetime-local input, read as UTC). */
   start: string
   end: string
 }
 
-/** datetime-local value (local time) for the start of the UTC hour, n hours from now. */
-function at(hours: number) {
-  const d = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 + hours * 3_600_000)
-  const z = (n: number) => String(n).padStart(2, "0")
-  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`
+interface Msg {
+  role: "user" | "agent"
+  text: string
+  local?: boolean
 }
 
-const blank = (i: number): Draft => ({ label: "", kind: "pyth", feed: FEEDS[i % FEEDS.length], rule: "", start: at(i + 1), end: at(i + 2) })
+const toInput = (ms: number | string) => new Date(ms).toISOString().slice(0, 16)
+const toIso = (v: string) => new Date(`${v}:00Z`).toISOString()
+const ms = (v: string) => Date.parse(`${v}:00Z`)
+
+const blank = (startMs: number): Draft => ({ label: "", kind: "pyth", feed: FEEDS[0], rule: "", start: toInput(startMs), end: toInput(startMs + HOUR) })
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9%.↑↓]+/g, " ").trim()
 /** Windows that overlap settle on the same prices, so they count as the same window. */
-const sameWindow = (a: Draft, startIso: string, endIso: string) =>
-  new Date(a.start).getTime() < new Date(endIso).getTime() && new Date(startIso).getTime() < new Date(a.end).getTime()
+const sameWindow = (a: Draft, startIso: string, endIso: string) => ms(a.start) < Date.parse(endIso) && Date.parse(startIso) < ms(a.end)
 
 /** An event is a duplicate when an open market already settles the same thing over the same window. */
 function findDuplicate(d: Draft, markets: MarketDetail[]) {
@@ -49,6 +55,42 @@ function findDuplicate(d: Draft, markets: MarketDetail[]) {
   return undefined
 }
 
+const fromSpec = (spec: MarketSpec): Draft[] =>
+  spec.events.map((e) => ({
+    label: e.label,
+    kind: e.settlement.kind,
+    feed: e.settlement.kind === "pyth" ? e.settlement.feed : FEEDS[0],
+    rule: e.settlement.rule,
+    start: toInput(e.windowStart),
+    end: toInput(e.windowEnd),
+  }))
+
+function toSpec(title: string, category: Category, events: Draft[]): MarketSpec {
+  return {
+    title,
+    category,
+    events: events.map((e) => ({
+      label: e.label,
+      windowStart: toIso(e.start),
+      windowEnd: toIso(e.end),
+      settlement: e.kind === "pyth" ? { kind: "pyth", feed: e.feed, rule: e.rule } : { kind: "news", rule: e.rule },
+    })),
+  }
+}
+
+/** Asks the drafting agent; falls back to the in-browser drafter when the API can't be reached. */
+async function draft(text: string, current: MarketSpec | null): Promise<DraftResult & { local: boolean }> {
+  try {
+    const r = await apiPost<DraftResult>("/api/markets/draft", { text, current: current ?? undefined })
+    if (!r?.spec?.events?.length) throw new ApiError("empty draft", 0)
+    return { ...r, local: false }
+  } catch (e) {
+    // offline, or an API that doesn't draft yet: draft here instead
+    if (e instanceof ApiError && (e.status === 0 || e.status === 404 || e.status === 405 || e.status === 501)) return { ...draftLocal(text, current), local: true }
+    throw e
+  }
+}
+
 export default function CreatePage() {
   return (
     <Suspense fallback={null}>
@@ -61,23 +103,62 @@ function Create() {
   const about = useSearchParams().get("about") ?? ""
   const details = useMarketDetails()
   const markets = details.data?.data ?? []
-  const [title, setTitle] = useState(about ? `${about}: what drives it` : "")
+  const [title, setTitle] = useState("")
   const [category, setCategory] = useState<Category>("crypto")
-  const [events, setEvents] = useState<Draft[]>([blank(0), blank(1)])
+  const [events, setEvents] = useState<Draft[]>(() => [blank(nextHour().getTime())])
   const [liquidity, setLiquidity] = useState(250)
   const [busy, setBusy] = useState(false)
 
+  const [msgs, setMsgs] = useState<Msg[]>([])
+  const [prompt, setPrompt] = useState("")
+  const [drafting, setDrafting] = useState(false)
+  const log = useRef<HTMLDivElement>(null)
+  const asked = useRef(false)
+
   const set = (i: number, patch: Partial<Draft>) => setEvents((es) => es.map((e, j) => (j === i ? { ...e, ...patch } : e)))
+  const hasDraft = events.some((e) => e.label.trim())
+
+  async function ask(text: string) {
+    const t = text.trim()
+    if (!t || drafting) return
+    setMsgs((m) => [...m, { role: "user", text: t }])
+    setPrompt("")
+    setDrafting(true)
+    try {
+      const r = await draft(t, hasDraft ? toSpec(title, category, events) : null)
+      setTitle(r.spec.title)
+      setCategory(r.spec.category)
+      setEvents(fromSpec(r.spec))
+      setMsgs((m) => [...m, { role: "agent", text: r.reply, local: r.local }])
+    } catch (e) {
+      setMsgs((m) => [...m, { role: "agent", text: `I couldn't draft that: ${(e as Error).message}. Try again, or fill in the form below.` }])
+    } finally {
+      setDrafting(false)
+    }
+  }
+
+  // /create?about=… (from the agent chat) drafts straight away
+  useEffect(() => {
+    if (about && !asked.current) {
+      asked.current = true
+      ask(about)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [about])
+
+  useEffect(() => {
+    log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" })
+  }, [msgs.length, drafting])
 
   const problems = useMemo(() => {
     const out: Record<number, string> = {}
     events.forEach((e, i) => {
-      if (new Date(e.end) <= new Date(e.start)) out[i] = "The window must end after it starts."
-      else if (i > 0 && new Date(e.start) < new Date(events[i - 1].start)) out[i] = "Events go in time order: this one starts before the one above."
+      if (!(ms(e.end) > ms(e.start))) out[i] = "The window must end after it starts."
+      else if (i > 0 && ms(e.start) < ms(events[i - 1].start)) out[i] = "Events go in time order: this one starts before the one above."
       const twin = events.findIndex((o, j) => j < i && norm(o.label) === norm(e.label) && o.start === e.start && o.end === e.end)
       if (e.label && twin >= 0) out[i] = `Same event as #${twin + 1}.`
       const dup = findDuplicate(e, markets)
-      if (dup) out[i] = `Already on chain: “${dup.event.label}” in ${dup.market.title}, an overlapping window.`
+      if (dup) out[i] = `Already on chain: “${dup.event.label}” in ${dup.market.title}, an overlapping window. Pick another window to open a new one.`
     })
     return out
   }, [events, markets])
@@ -88,17 +169,7 @@ function Create() {
     if (!ready) return
     setBusy(true)
     try {
-      await apiPost("/api/markets/propose", {
-        title,
-        category,
-        liquidity,
-        events: events.map((e) => ({
-          label: e.label,
-          windowStart: new Date(e.start).toISOString(),
-          windowEnd: new Date(e.end).toISOString(),
-          settlement: e.kind === "pyth" ? { kind: "pyth", feed: e.feed, rule: e.rule } : { kind: "news", rule: e.rule },
-        })),
-      })
+      await apiPost("/api/markets/propose", { ...toSpec(title, category, events), liquidity })
       toast.success("Market proposed. The AI forecasters price it first, then it opens.")
     } catch (e) {
       if (e instanceof ApiError && e.status === 0) toast.error("Can't reach the markets right now. Your draft is kept on this page; try again in a minute.")
@@ -108,15 +179,71 @@ function Create() {
     }
   }
 
-  const input = "w-full border border-border bg-transparent px-3 py-2 font-mono text-xs placeholder:text-muted-foreground/60 focus:border-accent focus:outline-none"
+  const input = "w-full min-w-0 border border-border bg-transparent px-3 py-2 font-mono text-xs placeholder:text-muted-foreground/60 focus:border-accent focus:outline-none"
   const label = "mb-1.5 block font-mono text-[9px] uppercase tracking-widest text-muted-foreground"
 
   return (
-    <PageShell kicker="Create / a chain of 2 to 6 events" title="OPEN A MARKET">
+    <PageShell kicker="Create / one event, or a chain of up to 6" title="OPEN A MARKET">
       <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="space-y-8">
+        <div className="min-w-0 space-y-8">
+          {/* Agent drafting */}
+          <section className="border border-border bg-card/40">
+            <div className="border-b border-border px-4 py-3">
+              <h2 className="font-mono text-[10px] uppercase tracking-widest text-accent">Describe the market you want</h2>
+              <p className="mt-1 font-mono text-[10px] leading-relaxed text-muted-foreground">
+                One event, or several joined with “then”. The agent drafts it below; edit the form or keep chatting to change it.
+              </p>
+            </div>
+            {(msgs.length > 0 || drafting) && (
+              <div ref={log} className="max-h-80 space-y-4 overflow-y-auto px-4 py-4">
+                {msgs.map((m, i) => (
+                  <div key={i} className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}>
+                    <div className={cn("max-w-full", m.role === "user" && "border border-border/80 bg-secondary/60 px-3 py-2")}>
+                      {m.role === "agent" && (
+                        <div className="mb-1.5 flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.3em] text-accent">
+                          Agent
+                          {m.local && <span className="tracking-widest text-muted-foreground">· drafted in your browser</span>}
+                        </div>
+                      )}
+                      <p className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-foreground/90">{m.text}</p>
+                    </div>
+                  </div>
+                ))}
+                {drafting && <div className="animate-pulse font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Drafting…</div>}
+              </div>
+            )}
+            <div className="border-t border-border p-3">
+              {!hasDraft && (
+                <div className="mb-3 flex flex-wrap gap-2">
+                  {EXAMPLES.map((s) => (
+                    <button key={s} onClick={() => ask(s)} className="border border-border/70 px-2.5 py-1 text-left font-mono text-[10px] text-muted-foreground hover:border-accent hover:text-accent">
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  ask(prompt)
+                }}
+                className="flex border border-border focus-within:border-accent"
+              >
+                <input
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  placeholder={hasDraft ? "Change it: “make the second window 2 hours”, “add ETH after BTC”" : "e.g. SOL drops 1% in the next hour, then BTC follows"}
+                  className="min-w-0 flex-1 bg-transparent px-3 py-3 font-mono text-xs placeholder:text-muted-foreground/60 focus:outline-none"
+                />
+                <button disabled={drafting || !prompt.trim()} className="bg-accent px-4 font-mono text-[10px] uppercase tracking-widest text-accent-foreground disabled:opacity-50">
+                  {hasDraft ? "Update" : "Draft"}
+                </button>
+              </form>
+            </div>
+          </section>
+
           <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_12rem]">
-            <div>
+            <div className="min-w-0">
               <span className={label}>Title</span>
               <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Crypto selloff, then gold" className={input} />
             </div>
@@ -130,23 +257,32 @@ function Create() {
             </div>
           </div>
 
+          <p className="font-mono text-[10px] leading-relaxed text-muted-foreground">
+            {events.length === 1
+              ? "A single event: people bet on whether it happens. Add more to make a chain."
+              : `A chain of ${events.length} events: each one depends on the one before, so the odds move as earlier events settle.`}
+          </p>
+
           <ol className="space-y-3">
             {events.map((e, i) => (
               <li key={i}>
                 {i > 0 && <div className="ml-5 h-4 border-l border-accent/50" />}
                 <div className={cn("border p-4", problems[i] ? "border-red-400/60" : "border-border/70")}>
-                  <div className="mb-3 flex items-center justify-between font-mono text-[10px] uppercase tracking-widest">
-                    <span className="text-accent">Event {i + 1}{i > 0 && <span className="text-muted-foreground"> · depends on event {i}</span>}</span>
-                    {events.length > 2 && (
+                  <div className="mb-3 flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-widest">
+                    <span className="text-accent">
+                      Event {i + 1}
+                      {i > 0 && <span className="text-muted-foreground"> · depends on event {i}</span>}
+                    </span>
+                    {events.length > 1 && (
                       <button onClick={() => setEvents((es) => es.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-red-300">
                         Remove
                       </button>
                     )}
                   </div>
                   <div className="grid gap-3 md:grid-cols-2">
-                    <div>
+                    <div className="min-w-0">
                       <span className={label}>What happens</span>
-                      <input value={e.label} onChange={(x) => set(i, { label: x.target.value })} placeholder="SOL ↓ 1%" className={input} />
+                      <input value={e.label} onChange={(x) => set(i, { label: x.target.value })} placeholder={e.kind === "pyth" ? "SOL ↓ 1%" : "Fed holds rates"} className={input} />
                     </div>
                     <div>
                       <span className={label}>Settled by</span>
@@ -159,44 +295,50 @@ function Create() {
                       </div>
                     </div>
                     {e.kind === "pyth" && (
-                      <div>
+                      <div className="min-w-0">
                         <span className={label}>Price feed</span>
                         <select value={e.feed} onChange={(x) => set(i, { feed: x.target.value })} className={cn(input, "bg-background")}>
                           {FEEDS.map((f) => (
-                            <option key={f}>{f}</option>
+                            <option key={f} value={f}>
+                              {feedName(f)}
+                            </option>
                           ))}
                         </select>
                       </div>
                     )}
-                    <div className={e.kind === "pyth" ? "" : "md:col-span-2"}>
+                    <div className={cn("min-w-0", e.kind === "news" && "md:col-span-2")}>
                       <span className={label}>Rule</span>
                       <input
                         value={e.rule}
                         onChange={(x) => set(i, { rule: x.target.value })}
-                        placeholder={e.kind === "pyth" ? "Price at window end ≤ 99% of window start" : "Official source confirms it"}
+                        placeholder={e.kind === "pyth" ? "SOL/USD at window end ≤ 99% of window start" : "Official sources confirm it within the window"}
                         className={input}
                       />
                     </div>
-                    <div>
-                      <span className={label}>Window opens</span>
+                    <div className="min-w-0">
+                      <span className={label}>Window opens (UTC)</span>
                       <input type="datetime-local" value={e.start} onChange={(x) => set(i, { start: x.target.value })} className={input} />
                     </div>
-                    <div>
-                      <span className={label}>Window closes</span>
+                    <div className="min-w-0">
+                      <span className={label}>Window closes (UTC)</span>
                       <input type="datetime-local" value={e.end} onChange={(x) => set(i, { end: x.target.value })} className={input} />
                     </div>
                   </div>
-                  {problems[i] && <p className="mt-3 font-mono text-[10px] text-red-300">{problems[i]}</p>}
+                  <p className="mt-3 flex gap-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
+                    <span className="shrink-0 text-accent">{e.kind === "pyth" ? `Pyth · ${feedName(e.feed)}` : "News oracle"}</span>
+                    <span>{e.kind === "pyth" ? PYTH_REASON : NEWS_REASON}.</span>
+                  </p>
+                  {problems[i] && <p className="mt-2 font-mono text-[10px] text-red-300">{problems[i]}</p>}
                 </div>
               </li>
             ))}
           </ol>
-          {events.length < 6 && (
+          {events.length < MAX_EVENTS && (
             <button
-              onClick={() => setEvents((es) => [...es, blank(es.length)])}
+              onClick={() => setEvents((es) => [...es, blank(ms(es[es.length - 1].end))])}
               className="border border-dashed border-border px-4 py-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:border-accent hover:text-accent"
             >
-              + Add event
+              + Add event{events.length === 1 ? " (make it a chain)" : ""}
             </button>
           )}
         </div>
@@ -210,7 +352,8 @@ function Create() {
             </p>
           </div>
           <ul className="space-y-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
-            <li>· Each event depends on the one before it.</li>
+            <li>· One event works on its own. In a chain, each event depends on the one before it.</li>
+            <li>· Prices (SOL, BTC, ETH, gold, USD/JPY, dollar index, US 2Y yield) settle on Pyth. Everything else goes to the news oracle.</li>
             <li>· The same event over the same window can only exist once; use another window to open a new market in its series.</li>
             <li>· The AI forecasters price it first, then it opens on Solana.</li>
           </ul>
