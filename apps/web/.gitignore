@@ -30,3 +30,5 @@ next-env.d.ts!.env.example
 # written by next dev
 AGENTS.md
 CLAUDE.md
+
+.vercel
