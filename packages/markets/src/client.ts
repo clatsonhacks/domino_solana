@@ -97,6 +97,8 @@ export interface MarketView {
   /** Probability of each of the 2^n paths, WAD (0 for paths already ruled out). */
   statePrices: bigint[];
   nodes: NodeRule[];
+  /** Window-start Pyth price per event (0 = not recorded yet). */
+  startPrices: bigint[];
   totalShares: bigint[];
   createdAt: number;
 }
@@ -122,6 +124,7 @@ export function toView(a: MarketAccount): MarketView {
     nodePrices,
     statePrices: probs.map(toWad),
     nodes: a.nodes,
+    startPrices: a.startPrice.slice(0, a.nNodes),
     totalShares: a.totalShares,
     createdAt: a.createdAt,
   };
@@ -321,6 +324,10 @@ export class MarketsClient {
 
   async redeemTx(owner: PublicKey, market: string): Promise<string> {
     return this.unsigned(owner, [createAtaIdempotentIx(owner, owner, this.mint), redeemIx(owner, new PublicKey(market), ataOf(owner, this.mint))]);
+  }
+
+  async refundTx(owner: PublicKey, market: string): Promise<string> {
+    return this.unsigned(owner, [createAtaIdempotentIx(owner, owner, this.mint), refundIx(owner, new PublicKey(market), ataOf(owner, this.mint))]);
   }
 
   /** Shares held per state (only states with a balance). */

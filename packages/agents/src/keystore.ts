@@ -12,10 +12,11 @@ export interface SealedForecast {
   forecast: ChainForecast;
   salt: string;
   commit: CommitMessage;
-  /** Solana tx signature of the commit once submitted. */
-  commitSig?: string;
-  commitPda?: string;
-  revealSig?: string;
+  /** Position of the commit message in the chain's topic, once posted. */
+  commitSeq?: number;
+  commitTopic?: string;
+  /** Position of the reveal message, once posted. */
+  revealSeq?: number;
 }
 
 export class CommitStore {
