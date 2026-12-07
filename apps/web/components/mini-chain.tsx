@@ -1,0 +1,35 @@
+import { cn } from "@/lib/utils"
+import type { ChainEvent } from "@/lib/types"
+
+export const pct = (p: number) => `${(p * 100).toFixed(p >= 0.1 ? 0 : 1)}%`
+
+/** A row of small upright dominoes, one per event, each with its live probability. */
+export function MiniChain({ events, className }: { events: ChainEvent[]; className?: string }) {
+  return (
+    <ol className={cn("flex items-end gap-1.5", className)}>
+      {events.map((e, i) => (
+        <li key={e.id} className="flex items-end gap-1.5">
+          <div className="flex flex-col items-center gap-1.5">
+            <span className={cn("font-display text-lg leading-none", e.resolved === null ? "text-accent" : "text-muted-foreground")}>
+              {e.resolved === null ? pct(e.probability) : e.resolved ? "YES" : "NO"}
+            </span>
+            <div
+              className={cn(
+                "relative h-14 w-6 rounded-[4px] border bg-gradient-to-br from-secondary to-card",
+                e.resolved === null ? "border-foreground/60" : "border-border opacity-60 rotate-[18deg] origin-bottom-right",
+              )}
+            >
+              <span className="absolute inset-x-1 top-1/2 h-px bg-foreground/40" />
+              <span className="absolute left-1/2 top-[22%] h-1 w-1 -translate-x-1/2 rounded-full bg-foreground/80" />
+              <span className="absolute left-1/2 top-[72%] h-1 w-1 -translate-x-1/2 rounded-full bg-foreground/80" />
+            </div>
+            <span className="max-w-[4.5rem] truncate font-mono text-[9px] uppercase tracking-wider text-muted-foreground" title={e.label}>
+              {e.label}
+            </span>
+          </div>
+          {i < events.length - 1 && <span className="mb-9 font-mono text-[10px] text-muted-foreground/60">→</span>}
+        </li>
+      ))}
+    </ol>
+  )
+}
