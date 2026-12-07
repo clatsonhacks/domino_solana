@@ -103,3 +103,18 @@ export const useOracle = () =>
       ),
     refetchInterval: 30_000,
   })
+
+/** Every open market with its paths and forecasts (for Advise and the duplicate check on Create). */
+export const useMarketDetails = () =>
+  useQuery<Sourced<MarketDetail[]>>({
+    queryKey: ["market-details"],
+    queryFn: ({ signal }) =>
+      withDemo(
+        async () => {
+          const list = await apiGet<MarketSummary[]>("/api/markets", signal)
+          return Promise.all(list.map((m) => apiGet<MarketDetail>(`/api/markets/${m.id}`, signal)))
+        },
+        () => DEMO_MARKETS.map((m) => demoDetail(m.id)!),
+      ),
+    refetchInterval: 30_000,
+  })
