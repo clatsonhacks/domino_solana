@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import { useMarketDetails, apiPost, ApiError } from "@/lib/api"
 import type { Category, MarketDetail } from "@/lib/types"
-import { draftLocal, feedName, FEEDS, MAX_EVENTS, nextHour, NEWS_REASON, PYTH_REASON, type DraftResult, type MarketSpec } from "@/lib/draft"
+import { ASSETS, draftLocal, feedName, FEEDS, MAX_EVENTS, nextHour, NEWS_REASON, PYTH_REASON, type DraftResult, type MarketSpec } from "@/lib/draft"
 import { PageShell } from "@/components/page-shell"
 import { cn } from "@/lib/utils"
 
@@ -113,7 +113,7 @@ function Create() {
   const [prompt, setPrompt] = useState("")
   const [drafting, setDrafting] = useState(false)
   const log = useRef<HTMLDivElement>(null)
-  const asked = useRef(false)
+  const asked = useRef("")
 
   const set = (i: number, patch: Partial<Draft>) => setEvents((es) => es.map((e, j) => (j === i ? { ...e, ...patch } : e)))
   const hasDraft = events.some((e) => e.label.trim())
@@ -139,8 +139,8 @@ function Create() {
 
   // /create?about=… (from the agent chat) drafts straight away
   useEffect(() => {
-    if (about && !asked.current) {
-      asked.current = true
+    if (about && asked.current !== about) {
+      asked.current = about
       ask(about)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -326,7 +326,14 @@ function Create() {
                   </div>
                   <p className="mt-3 flex gap-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
                     <span className="shrink-0 text-accent">{e.kind === "pyth" ? `Pyth · ${feedName(e.feed)}` : "News oracle"}</span>
-                    <span>{e.kind === "pyth" ? PYTH_REASON : NEWS_REASON}.</span>
+                    <span>
+                      {e.kind === "pyth"
+                        ? PYTH_REASON
+                        : ASSETS.some((a) => a.re.test(e.label))
+                          ? "You picked the news oracle, so it checks official sources (this one also has a Pyth feed)"
+                          : NEWS_REASON}
+                      .
+                    </span>
                   </p>
                   {problems[i] && <p className="mt-2 font-mono text-[10px] text-red-300">{problems[i]}</p>}
                 </div>
