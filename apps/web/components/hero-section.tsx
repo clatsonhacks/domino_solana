@@ -58,7 +58,7 @@ export function HeroSection() {
 
         <div className="mt-6 grid lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-12 items-center">
         <div>
-          <h2 className="font-display text-muted-foreground/70 text-[clamp(1.2rem,3vw,2.2rem)] tracking-wide">
+          <h2 className="font-display text-foreground/85 text-[clamp(1.2rem,3vw,2.2rem)] tracking-wide">
             Trade the chain, not the event
           </h2>
 
