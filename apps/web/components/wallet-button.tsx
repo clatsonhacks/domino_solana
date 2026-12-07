@@ -15,7 +15,7 @@ export function WalletButton({ className }: { className?: string }) {
   if (!publicKey) {
     return (
       <button onClick={() => setVisible(true)} className={cn(base, "border-accent text-accent hover:bg-accent hover:text-accent-foreground", className)}>
-        {connecting ? "Connecting…" : "Connect wallet"}
+        {connecting ? "Connecting…" : <><span className="sm:hidden">Connect</span><span className="hidden sm:inline">Connect wallet</span></>}
       </button>
     )
   }
