@@ -4,7 +4,12 @@ import { useQuery } from "@tanstack/react-query"
 import type { AgentPolicyView, Headline, MarketDetail, MarketSummary, OracleRecord, Position } from "./types"
 import { DEMO_HEADLINES, DEMO_MARKETS, DEMO_ORACLE, DEMO_POLICY, DEMO_POSITIONS, demoDetail } from "./demo"
 
-export const API_BASE = (process.env.NEXT_PUBLIC_DOMINO_API ?? "http://localhost:8787").replace(/\/$/, "")
+/** The Domino API. Unset in a production build means "no API yet": the app shows its demo data. */
+export const API_BASE = (
+  process.env.NEXT_PUBLIC_DOMINO_API ?? (process.env.NODE_ENV === "development" ? "http://localhost:8787" : "")
+).replace(/\/$/, "")
+
+const offline = () => new ApiError(API_BASE ? `API unreachable at ${API_BASE}` : "API not configured", 0)
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -13,12 +18,13 @@ export class ApiError extends Error {
 }
 
 export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+  if (!API_BASE) throw offline()
   let res: Response
   try {
     res = await fetch(`${API_BASE}${path}`, { signal, cache: "no-store" })
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e
-    throw new ApiError(`API unreachable at ${API_BASE}`, 0)
+    throw offline()
   }
   const body = (await res.json().catch(() => ({}))) as T & { error?: string }
   if (!res.ok) throw new ApiError(body.error ?? `HTTP ${res.status}`, res.status)
@@ -26,12 +32,13 @@ export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> 
 }
 
 export async function apiPost<T>(path: string, data: unknown, key?: string | null): Promise<T> {
+  if (!API_BASE) throw offline()
   const res = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
     body: JSON.stringify(data),
   }).catch(() => {
-    throw new ApiError(`API unreachable at ${API_BASE}`, 0)
+    throw offline()
   })
   const body = (await res.json().catch(() => ({}))) as T & { error?: string }
   if (!res.ok) throw new ApiError(body.error ?? `HTTP ${res.status}`, res.status)
