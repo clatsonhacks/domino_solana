@@ -1,0 +1,12 @@
+node_modules
+**/node_modules
+**/dist
+apps/web/.next
+.domino
+.env
+.env*
+target
+.anchor
+test-ledger
+keys
+**/*.tsbuildinfo

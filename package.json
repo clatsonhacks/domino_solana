@@ -1,0 +1,19 @@
+{
+  "name": "domino",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Prediction markets on chains of linked events, on Solana. AI agents forecast every link; one market maker prices every path.",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "test:programs": "anchor test --skip-local-validator"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  },
+  "packageManager": "pnpm@10.24.0"
+}

@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+*.log
+.env
+.env*.local
+.domino/
+.vercel
+# Solana / Anchor
+target/
+.anchor/
+test-ledger/
+keys/
+*.keypair.json
+
+# local tooling
+.claude/
