@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { canonicalJson, type ChainForecast, makeCommit, makeReveal, newSalt, parseChainSpec, sha256Hex } from "@domino/core";
 import { assemble, atOrBefore, toMemos, buildLedger, decodeMessage, encodeMessage, makeRegister, type DominoMessage } from "../src/index.js";
 
-/** Regression tests for attacks on open HCS topics (anyone can submit anything). */
+/** Regression tests for attacks on open topics (anyone can submit anything). */
 
 const spec = parseChainSpec(
   JSON.parse(readFileSync(fileURLToPath(new URL("../../../specs/chains/fomc-2026-12.json", import.meta.url)), "utf8")),
