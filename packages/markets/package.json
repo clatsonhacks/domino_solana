@@ -1,0 +1,31 @@
+{
+  "name": "@domino/markets",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "domino-markets": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start": "node dist/cli.js"
+  },
+  "dependencies": {
+    "@domino/core": "workspace:*",
+    "@domino/solana": "workspace:*",
+    "@solana/web3.js": "^1.98.4",
+    "@noble/hashes": "^2.4.0"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.7"
+  }
+}

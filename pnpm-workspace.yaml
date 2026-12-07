@@ -3,4 +3,5 @@ packages:
   - "packages/oracle"
   - "packages/agents"
   - "packages/solana"
+  - "packages/markets"
   - "apps/web"

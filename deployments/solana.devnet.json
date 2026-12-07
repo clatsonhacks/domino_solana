@@ -1,0 +1,10 @@
+{
+  "cluster": "devnet",
+  "rpcUrl": "https://api.devnet.solana.com",
+  "programId": "49XEAF6YUSYQaWdLt96SyJwvbHnNMydCda9JnocYZSWC",
+  "mint": "HxMnBpMpEjLnzcWk8HV4QWhmuUKNkAjGXtqXRVppBW4e",
+  "mintAuthority": "HU1Cv5YBgR8T5v5EqMfkF38Bz84mvVHMGe16m2BMndvK",
+  "resolver": "HU1Cv5YBgR8T5v5EqMfkF38Bz84mvVHMGe16m2BMndvK",
+  "feeRecipient": "HU1Cv5YBgR8T5v5EqMfkF38Bz84mvVHMGe16m2BMndvK",
+  "deployedAt": "2026-12-07T20:49:57.623Z"
+}
