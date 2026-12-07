@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import Link from "next/link"
 import { toast } from "sonner"
 import { apiPost, ApiError } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -15,6 +16,19 @@ export interface ChatMsg {
   role: "user" | "assistant"
   content: string
   steps?: Step[]
+  /** A page that can finish the job, shown under the reply. */
+  link?: { href: string; label: string }
+}
+
+/** "create a market on X", "open a market where …", "make me a market about …" */
+const CREATE = /\b(?:create|open|make|launch|start|set up|draft|build|propose)\s+(?:me\s+)?(?:a\s+|an\s+|new\s+)*(?:prediction\s+)?(?:market|chain)\b/i
+
+/** What the market should be about: the words after "on / about / for / where / that", else the whole message. */
+function createTopic(text: string) {
+  const m = CREATE.exec(text)
+  if (!m) return undefined
+  const after = text.slice(m.index + m[0].length).replace(/^\s*(?::|on|about|for|where|that|when|if|with)\b\s*/i, "").trim()
+  return after || text
 }
 
 const SUGGESTIONS = [
@@ -44,6 +58,18 @@ export function AgentChat({ compact = false, initial = [] }: { compact?: boolean
     const next = [...messages, { role: "user" as const, content }]
     setMessages(next)
     setInput("")
+    const topic = createTopic(content)
+    if (topic) {
+      setMessages([
+        ...next,
+        {
+          role: "assistant",
+          content: "The Create page drafts markets from a description like this one. It picks the price feed or the news oracle and the time windows; you can change anything before it goes on chain.",
+          link: { href: `/create?about=${encodeURIComponent(topic)}`, label: "Draft it on the Create page →" },
+        },
+      ])
+      return
+    }
     setBusy(true)
     try {
       const r = await apiPost<{ reply: string; steps: Step[] }>("/api/agent/chat", {
@@ -89,6 +115,11 @@ export function AgentChat({ compact = false, initial = [] }: { compact?: boolean
                 </div>
               )}
               <p className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-foreground/90">{m.content}</p>
+              {m.link && (
+                <Link href={m.link.href} className="mt-3 inline-block border border-accent px-3 py-1.5 font-mono text-[10px] uppercase tracking-widest text-accent hover:bg-accent hover:text-accent-foreground">
+                  {m.link.label}
+                </Link>
+              )}
             </div>
           </div>
         ))}
