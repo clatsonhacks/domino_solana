@@ -4,4 +4,5 @@ packages:
   - "packages/agents"
   - "packages/solana"
   - "packages/markets"
+  - "packages/services"
   - "apps/web"

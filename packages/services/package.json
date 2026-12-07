@@ -1,0 +1,35 @@
+{
+  "name": "@domino/services",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "domino": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "domino": "node --env-file-if-exists=../../.env dist/cli.js"
+  },
+  "dependencies": {
+    "@domino/agents": "workspace:*",
+    "@domino/core": "workspace:*",
+    "@domino/markets": "workspace:*",
+    "@domino/oracle": "workspace:*",
+    "@domino/solana": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@solana/web3.js": "^1.98.4",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}
