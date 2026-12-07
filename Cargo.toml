@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/domino-math"]
+members = ["crates/domino-math", "programs/domino-market"]
 resolver = "2"
 
 [profile.release]
