@@ -11,13 +11,16 @@ import { Connection, type Commitment } from "@solana/web3.js";
  */
 const PUBLIC = (url: string) => /api\.(devnet|testnet|mainnet-beta)\.solana\.com/.test(url);
 
-const overallMs = Number(process.env.RPC_MIN_INTERVAL_MS ?? 0);
+/** Overall gap between requests: about 9 a second, under both public devnet and free-tier provider caps (10/s). */
+const overallMs = Number(process.env.RPC_MIN_INTERVAL_MS ?? 0) || 110;
 const URGENT = new Set(["sendTransaction", "getLatestBlockhash", "getSignatureStatuses", "simulateTransaction", "getFeeForMessage", "isBlockhashValid"]);
 /** Slowest methods on public endpoints: their own minimum gap. */
 const METHOD_MS: Record<string, number> = { getTransaction: 1200, getProgramAccounts: 1000, getSignaturesForAddress: 400, getMultipleAccounts: 300 };
 
 interface Waiter {
   method: string;
+  /** Public endpoints also get the per-method gaps; providers like Helius only need the overall pace. */
+  strict: boolean;
   urgent: boolean;
   go: () => void;
 }
@@ -26,21 +29,22 @@ const lastAt = new Map<string, number>();
 let lastAny = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-function gapFor(method: string) {
-  return Math.max(0, (lastAt.get(method) ?? 0) + (METHOD_MS[method] ?? 250) - Date.now());
+function gapFor(w: Waiter) {
+  if (!w.strict) return 0;
+  return Math.max(0, (lastAt.get(w.method) ?? 0) + (METHOD_MS[w.method] ?? 250) - Date.now());
 }
 
 function pump() {
   timer = undefined;
   if (!queue.length) return;
-  const overall = overallMs || 110;
+  const overall = overallMs;
   const wait = lastAny + overall - Date.now();
   if (wait > 0) return void (timer = setTimeout(pump, wait));
   // urgent first, then the first waiter whose method is free
   let pick = queue.findIndex((w) => w.urgent);
-  if (pick < 0) pick = queue.findIndex((w) => gapFor(w.method) === 0);
+  if (pick < 0) pick = queue.findIndex((w) => gapFor(w) === 0);
   if (pick < 0) {
-    const soonest = Math.min(...queue.map((w) => gapFor(w.method)));
+    const soonest = Math.min(...queue.map((w) => gapFor(w)));
     return void (timer = setTimeout(pump, Math.max(soonest, 20)));
   }
   const [w] = queue.splice(pick, 1);
@@ -59,15 +63,14 @@ function methodsOf(body: unknown): string[] {
   }
 }
 
-/** A fetch that takes its turn in the shared queue (only for public endpoints unless RPC_PACE_ALL=1). */
+/** A fetch that takes its turn in the shared queue. */
 export function pacedFetch(url: string): typeof fetch {
-  const pace = PUBLIC(url) || process.env.RPC_PACE_ALL === "1";
-  if (!pace) return fetch;
+  const strict = PUBLIC(url);
   return async (input, init) => {
     const methods = methodsOf(init?.body);
     const method = methods[0]!;
     await new Promise<void>((go) => {
-      queue.push({ method, urgent: methods.some((m) => URGENT.has(m)), go });
+      queue.push({ method, strict, urgent: methods.some((m) => URGENT.has(m)), go });
       if (!timer) pump();
     });
     return fetch(input, init);
