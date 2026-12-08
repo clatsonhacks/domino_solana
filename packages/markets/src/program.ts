@@ -40,6 +40,8 @@ export const vaultPda = (market: PublicKey) => pda([s("dm:vault"), market.toBuff
 export const positionPda = (market: PublicKey, owner: PublicKey) => pda([s("dm:pos"), market.toBuffer(), owner.toBuffer()]);
 export const policyPda = (owner: PublicKey, agent: PublicKey) => pda([s("dm:agent"), owner.toBuffer(), agent.toBuffer()]);
 export const escrowPda = (policy: PublicKey) => pda([s("dm:escrow"), policy.toBuffer()]);
+export const bookPda = (market: PublicKey) => pda([s("dm:book"), market.toBuffer()]);
+export const backerPda = (market: PublicKey, owner: PublicKey) => pda([s("dm:backer"), market.toBuffer(), owner.toBuffer()]);
 export const ataOf = (owner: PublicKey, mint: PublicKey) => pda([owner.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), mint.toBuffer()], ATA_PROGRAM_ID);
 /** Pyth's on-chain price account for a feed id (hex, with or without 0x). */
 export function pythFeedAccount(feedId: string, shard = 0): PublicKey {
@@ -173,6 +175,11 @@ export interface MarketAccount {
   totalShares: bigint[];
   subsidy: bigint;
   feesAccrued: bigint;
+  /** Set at settlement / cancel: what the maker kept, and the fees. */
+  creatorClaim: bigint;
+  feeClaim: bigint;
+  creatorClaimed: boolean;
+  feeClaimed: boolean;
   createdAt: number;
   lastWindowEnd: number;
 }
@@ -212,11 +219,11 @@ export function decodeMarket(address: PublicKey, data: Buffer): MarketAccount {
   const subsidy = r.u64();
   const feesAccrued = r.u64();
   r.u64(); // pos_spent
-  r.u64(); // creator_claim
-  r.u64(); // fee_claim
+  const creatorClaim = r.u64();
+  const feeClaim = r.u64();
   r.u64(); // refund_scale
-  r.bool();
-  r.bool();
+  const creatorClaimed = r.bool();
+  const feeClaimed = r.bool();
   const createdAt = Number(r.i64());
   const lastWindowEnd = Number(r.i64());
   return {
@@ -240,6 +247,10 @@ export function decodeMarket(address: PublicKey, data: Buffer): MarketAccount {
     totalShares,
     subsidy,
     feesAccrued,
+    creatorClaim,
+    feeClaim,
+    creatorClaimed,
+    feeClaimed,
     createdAt,
     lastWindowEnd,
   };
@@ -291,6 +302,84 @@ export interface ConfigAccount {
   admin: PublicKey;
   resolver: PublicKey;
   feeRecipient: PublicKey;
+}
+
+/** Earnings book: owners split 40% of the fees, stakes (house + backers) split the maker's result plus 40%, the protocol takes 20%. */
+export const OWNERS_FEE_BPS = 4_000;
+export const LP_FEE_BPS = 4_000;
+export const PROTOCOL_FEE_BPS = 2_000;
+export const BOOK_ROLE = { owner: 0, house: 1, backer: 2, protocol: 3 } as const;
+export type BookRole = keyof typeof BOOK_ROLE;
+
+export interface BookAccount {
+  address: PublicKey;
+  market: PublicKey;
+  owners: { owner: PublicKey; bps: number; claimed: boolean }[];
+  houseStake: bigint;
+  backed: bigint;
+  snapped: boolean;
+  pool: bigint;
+  fees: bigint;
+  houseClaimed: boolean;
+  protocolClaimed: boolean;
+}
+
+export function decodeBook(address: PublicKey, data: Buffer): BookAccount {
+  const r = new R(data);
+  const market = r.key();
+  const keys = Array.from({ length: 6 }, () => r.key());
+  const bps = Array.from({ length: 6 }, () => r.u16());
+  const n = r.u8();
+  const houseStake = r.u64();
+  const backed = r.u64();
+  const snapped = r.bool();
+  const pool = r.u64();
+  const fees = r.u64();
+  const claimedBits = r.u8();
+  const houseClaimed = r.bool();
+  const protocolClaimed = r.bool();
+  const owners = keys.slice(0, n).map((owner, i) => ({ owner, bps: bps[i] ?? 0, claimed: ((claimedBits >> i) & 1) === 1 }));
+  return { address, market, owners, houseStake, backed, snapped, pool, fees, houseClaimed, protocolClaimed };
+}
+
+export interface BackerAccount {
+  market: PublicKey;
+  owner: PublicKey;
+  stake: bigint;
+  claimed: boolean;
+}
+
+export function decodeBacker(data: Buffer): BackerAccount {
+  const r = new R(data);
+  return { market: r.key(), owner: r.key(), stake: r.u64(), claimed: r.bool() };
+}
+
+/**
+ * What each share of a book pays. Before settlement `pool` and `fees` are estimates the caller
+ * passes in (e.g. the vault's excess and the fees so far); after the snapshot they are the book's own.
+ */
+export function bookShares(b: Pick<BookAccount, "owners" | "houseStake" | "backed">, pool: bigint, fees: bigint) {
+  const stakes = b.houseStake + b.backed;
+  const lpPot = pool + (fees * BigInt(LP_FEE_BPS)) / 10_000n;
+  const ownersPot = (fees * BigInt(OWNERS_FEE_BPS)) / 10_000n;
+  return {
+    lpPot,
+    ownersPot,
+    protocol: (fees * BigInt(PROTOCOL_FEE_BPS)) / 10_000n,
+    owner: (i: number) => (ownersPot * BigInt(b.owners[i]?.bps ?? 0)) / 10_000n,
+    stake: (stake: bigint) => (stakes === 0n ? 0n : (lpPot * stake) / stakes),
+  };
+}
+
+/**
+ * The pool and fees a book pays out: its snapshot once claimed, the market's settled numbers before
+ * the first claim, and while open the stakes (break-even) and the fees so far.
+ */
+export function bookTotals(mk: MarketAccount, book: BookAccount) {
+  const settled = mk.status !== "open";
+  const pool = book.snapped ? book.pool : settled ? (mk.creatorClaimed ? 0n : mk.creatorClaim) : book.houseStake + book.backed;
+  const fees = book.snapped ? book.fees : settled ? (mk.status === "settled" && !mk.feeClaimed ? mk.feeClaim : 0n) : mk.feesAccrued;
+  return { settled, pool, fees, shares: bookShares(book, pool, fees) };
 }
 
 export function decodeConfig(data: Buffer): ConfigAccount {
@@ -450,7 +539,52 @@ export const redeemIx = (owner: PublicKey, market: PublicKey, to: PublicKey) => 
 export const refundIx = (owner: PublicKey, market: PublicKey, to: PublicKey) => claimIx("refund", owner, market, to);
 
 export function claimCreatorIx(market: PublicKey, to: PublicKey) {
-  return ix([m(market, false, true), m(vaultPda(market), false, true), m(to, false, true), m(TOKEN_PROGRAM_ID)], new W().bytes(ixDisc("claim_creator")).done());
+  return ix(
+    [m(market, false, true), m(vaultPda(market), false, true), m(to, false, true), m(bookPda(market)), m(TOKEN_PROGRAM_ID)],
+    new W().bytes(ixDisc("claim_creator")).done(),
+  );
+}
+
+/** Name who owns the chain and its events (bps sum to 10_000). Signed by the market creator. */
+export function openBookIx(creator: PublicKey, market: PublicKey, owners: { owner: PublicKey; bps: number }[]) {
+  const w = new W().bytes(ixDisc("open_book")).u32(owners.length);
+  for (const o of owners) w.bytes(o.owner.toBytes());
+  w.u32(owners.length);
+  for (const o of owners) w.u16(o.bps);
+  return ix([m(creator, true, true), m(market), m(bookPda(market), false, true), m(SystemProgram.programId)], w.done());
+}
+
+/** Stake collateral behind the market maker (before the first event's window opens). */
+export function backIx(backer: PublicKey, market: PublicKey, mint: PublicKey, amount: bigint) {
+  return ix(
+    [
+      m(backer, true, true),
+      m(market, false, true),
+      m(bookPda(market), false, true),
+      m(vaultPda(market), false, true),
+      m(backerPda(market, backer), false, true),
+      m(ataOf(backer, mint), false, true),
+      m(TOKEN_PROGRAM_ID),
+      m(SystemProgram.programId),
+    ],
+    new W().bytes(ixDisc("back")).u64(amount).done(),
+  );
+}
+
+/** Pay one share of a settled market's book to `to` (a token account owned by the payee). */
+export function claimBookIx(market: PublicKey, to: PublicKey, role: BookRole, index = 0, backer?: PublicKey) {
+  return ix(
+    [
+      m(configPda()),
+      m(market, false, true),
+      m(bookPda(market), false, true),
+      m(vaultPda(market), false, true),
+      backer ? m(backerPda(market, backer), false, true) : m(PROGRAM_ID),
+      m(to, false, true),
+      m(TOKEN_PROGRAM_ID),
+    ],
+    new W().bytes(ixDisc("claim_book")).u8(BOOK_ROLE[role]).u8(index).done(),
+  );
 }
 
 export function createPolicyIx(owner: PublicKey, agent: PublicKey, mint: PublicKey, perTradeCap: bigint, dailyCap: bigint, allowed: PublicKey[]) {

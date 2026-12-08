@@ -19,6 +19,16 @@ import {
   buyIx,
   cancelIx,
   claimCreatorIx,
+  backIx,
+  backerPda,
+  bookPda,
+  bookTotals,
+  claimBookIx,
+  decodeBacker,
+  decodeBook,
+  openBookIx,
+  type BookAccount,
+  type BookRole,
   configPda,
   createAtaIdempotentIx,
   createMarketIx,
@@ -247,7 +257,7 @@ export class MarketsClient {
 
   // ---------------------------------------------------------------- markets
 
-  async create(args: { spec: ChainSpec; forecast: ChainForecast; b: bigint; feeBps?: number }) {
+  async create(args: { spec: ChainSpec; forecast: ChainForecast; b: bigint; feeBps?: number; owners?: { owner: PublicKey; bps: number }[] }) {
     const signer = this.need();
     const openingProbs = jointProbabilities(args.spec, args.forecast);
     const probsPpb = toPpb(openingProbs);
@@ -272,7 +282,13 @@ export class MarketsClient {
         /* not the mint authority: create below reports the shortfall */
       }
     }
-    const sig = await this.send([createAtaIdempotentIx(signer.publicKey, signer.publicKey, this.mint), ix], [], 1_000_000);
+    // The earnings book opens in the same transaction: owners default to the creator alone.
+    const owners = args.owners?.length ? args.owners : [{ owner: signer.publicKey, bps: 10_000 }];
+    const sig = await this.send(
+      [createAtaIdempotentIx(signer.publicKey, signer.publicKey, this.mint), ix, openBookIx(signer.publicKey, market, owners)],
+      [],
+      1_000_000,
+    );
     return { market: market.toBase58(), sig, openingProbs };
   }
 
@@ -387,6 +403,74 @@ export class MarketsClient {
 
   claimCreator(market: string): Promise<string> {
     return this.send([claimCreatorIx(new PublicKey(market), ataOf(this.need().publicKey, this.mint))]);
+  }
+
+  // ---------------------------------------------------------------- earnings book
+
+  /** Open the book on a market this key created (markets launched before books existed). */
+  openBook(market: string, owners: { owner: PublicKey; bps: number }[]): Promise<string> {
+    return this.send([openBookIx(this.need().publicKey, new PublicKey(market), owners)]);
+  }
+
+  async book(market: string): Promise<BookAccount | null> {
+    const pk = bookPda(new PublicKey(market));
+    const a = await this.conn.getAccountInfo(pk);
+    return a ? decodeBook(pk, a.data) : null;
+  }
+
+  async books(): Promise<BookAccount[]> {
+    const disc = accountDisc("Book");
+    const rows = await this.conn.getProgramAccounts(PROGRAM_ID, {
+      filters: [{ memcmp: { offset: 0, bytes: Buffer.from(disc).toString("base64"), encoding: "base64" } }],
+    });
+    return rows.map((r: { pubkey: PublicKey; account: { data: Buffer } }) => decodeBook(r.pubkey, r.account.data));
+  }
+
+  /** Every backer stake, optionally only one wallet's. */
+  async stakes(owner?: string) {
+    const disc = accountDisc("Backer");
+    const filters: { memcmp: { offset: number; bytes: string; encoding?: "base64" | "base58" } }[] = [
+      { memcmp: { offset: 0, bytes: Buffer.from(disc).toString("base64"), encoding: "base64" } },
+    ];
+    if (owner) filters.push({ memcmp: { offset: 40, bytes: owner } });
+    const rows = await this.conn.getProgramAccounts(PROGRAM_ID, { filters });
+    return rows.map((r: { pubkey: PublicKey; account: { data: Buffer } }) => ({ address: r.pubkey, ...decodeBacker(r.account.data) }));
+  }
+
+  async stake(market: string, owner: string) {
+    const a = await this.conn.getAccountInfo(backerPda(new PublicKey(market), new PublicKey(owner)));
+    return a ? decodeBacker(a.data) : null;
+  }
+
+  /** What the book pays each role (see bookTotals). */
+  async earnings(market: string) {
+    const [mk, book] = await Promise.all([this.account(market), this.book(market)]);
+    if (!book) return null;
+    return { market: mk, book, ...bookTotals(mk, book) };
+  }
+
+  backTx(owner: PublicKey, market: string, amount: bigint): Promise<string> {
+    return this.unsigned(owner, [backIx(owner, new PublicKey(market), this.mint, amount)]);
+  }
+
+  back(market: string, amount: bigint): Promise<string> {
+    return this.send([backIx(this.need().publicKey, new PublicKey(market), this.mint, amount)]);
+  }
+
+  /** Claim a share for its payee. Anyone may send it; the funds go to the payee's token account. */
+  claimBookTx(payer: PublicKey, market: string, payee: PublicKey, role: BookRole, index = 0): Promise<string> {
+    return this.unsigned(payer, [
+      createAtaIdempotentIx(payer, payee, this.mint),
+      claimBookIx(new PublicKey(market), ataOf(payee, this.mint), role, index, role === "backer" ? payee : undefined),
+    ]);
+  }
+
+  claimBook(market: string, payee: PublicKey, role: BookRole, index = 0): Promise<string> {
+    const me = this.need().publicKey;
+    return this.send([
+      createAtaIdempotentIx(me, payee, this.mint),
+      claimBookIx(new PublicKey(market), ataOf(payee, this.mint), role, index, role === "backer" ? payee : undefined),
+    ]);
   }
 
   // ---------------------------------------------------------------- agent policies
