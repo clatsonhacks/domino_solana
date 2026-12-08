@@ -76,19 +76,29 @@ export async function readTopicRaw(conn: Connection, topic: string, opts: { afte
   const sigs: { signature: string; slot: number }[] = [];
   let before: string | undefined;
   for (;;) {
-    const page = await conn.getSignaturesForAddress(key, { before, until: opts.after, limit: 1000 }, "confirmed");
+    const page = await withBackoff(() => conn.getSignaturesForAddress(key, { before, until: opts.after, limit: 1000 }, "confirmed"));
     for (const s of page) if (!s.err) sigs.push({ signature: s.signature, slot: s.slot });
     if (page.length < 1000) break;
     before = page[page.length - 1]!.signature;
   }
   sigs.reverse(); // newest-first from RPC → oldest-first
   const out: RawMemo[] = [];
-  for (let i = 0; i < sigs.length; i += 50) {
-    const batch = sigs.slice(i, i + 50);
-    const txs = await conn.getParsedTransactions(
-      batch.map((s) => s.signature),
-      { maxSupportedTransactionVersion: 0, commitment: "confirmed" },
-    );
+  // One transaction at a time, paced: the public devnet RPC allows about ten getTransaction calls per
+  // ten seconds per IP and refuses batches outright. Readers cache what they read, so this cost is paid once.
+  for (let i = 0; i < sigs.length; i += TX_BATCH) {
+    const batch = sigs.slice(i, i + TX_BATCH);
+    const txs: (ParsedTransactionWithMeta | null)[] = [];
+    let stopped = false;
+    for (const s of batch) {
+      try {
+        txs.push(await getTransactionPaced(conn, s.signature));
+      } catch (e) {
+        // Keep what was read, oldest first: the caller resumes after the last memo next time.
+        if (i === 0 && txs.length === 0) throw e;
+        stopped = true;
+        break;
+      }
+    }
     txs.forEach((tx, j) => {
       if (!tx || tx.meta?.err) return;
       const memo = memoOf(tx, topic);
@@ -101,8 +111,44 @@ export async function readTopicRaw(conn: Connection, topic: string, opts: { afte
         memo: stripMemoLength(memo),
       });
     });
+    if (stopped) break;
   }
   return out;
+}
+
+const TX_BATCH = 10;
+
+/** Minimum gap between getTransaction calls in this process: on the public endpoints only, unless set. */
+function txGapMs(conn: Connection): number {
+  const set = Number(process.env.RPC_TX_INTERVAL_MS);
+  if (Number.isFinite(set) && set >= 0 && process.env.RPC_TX_INTERVAL_MS !== undefined) return set;
+  return /api\.(devnet|testnet|mainnet-beta)\.solana\.com/.test(conn.rpcEndpoint) ? 1500 : 0;
+}
+let nextTxAt = 0;
+
+/** getParsedTransaction, spaced out on rate-limited public RPCs and retried when the RPC is busy. */
+export async function getTransactionPaced(conn: Connection, signature: string): Promise<ParsedTransactionWithMeta | null> {
+  const gap = txGapMs(conn);
+  if (gap > 0) {
+    const now = Date.now();
+    const at = Math.max(now, nextTxAt);
+    nextTxAt = at + gap;
+    if (at > now) await new Promise((r) => setTimeout(r, at - now));
+  }
+  return withBackoff(() => conn.getParsedTransaction(signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }), 6, gap > 0 ? 2000 : 500);
+}
+
+/** Retry a call the RPC refused for load (429 / "too many requests"), waiting longer each time. */
+export async function withBackoff<T>(f: () => Promise<T>, tries = 5, baseMs = 500): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await f();
+    } catch (e) {
+      const busy = /429|too many requests|rate limit/i.test(String((e as Error)?.message ?? e));
+      if (!busy || i >= tries - 1) throw e;
+      await new Promise((r) => setTimeout(r, baseMs * 2 ** i + Math.random() * 250));
+    }
+  }
 }
 
 /** The RPC's parsed memo is prefixed with its length ("[123] text") on some versions. */

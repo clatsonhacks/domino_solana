@@ -31,8 +31,8 @@ export interface Runtime {
 export async function createRuntime(opts: { model?: ForecastModel | null; relay?: PayoutRelay; log?: (m: string) => void } = {}): Promise<Runtime> {
   const config = await loadConfig();
   const store = new DataStore(config.env.DOMINO_DATA_DIR);
-  const writer = new SolanaWriter(config.env.SOLANA_RPC_URL, join(config.env.DOMINO_DATA_DIR, "topic-keys.json"));
-  const reader = new SolanaReader(config.env.SOLANA_RPC_URL);
+  const reader = new SolanaReader(config.env.SOLANA_RPC_URL, 4000, join(config.env.DOMINO_DATA_DIR, "topic-cache"));
+  const writer = new SolanaWriter(config.env.SOLANA_RPC_URL, join(config.env.DOMINO_DATA_DIR, "topic-keys.json"), reader);
   const e = config.env;
   // The free Pyth plan has no Hermes key but does give MCP access; prefer MCP when its token is set.
   const mcpSymbols = e.PYTH_MCP_SYMBOLS ? JSON.parse(e.PYTH_MCP_SYMBOLS) : undefined;
