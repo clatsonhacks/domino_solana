@@ -225,14 +225,28 @@ export const TOOLS: Tool[] = [
         const p = (ev: Record<string, boolean>) => r.eventPrice(m.address, maskOf(m, ev)).then((x) => Number(x) / 1e18);
         const id = nodes[k]!.id;
         const now = Number(m.view.nodePrices[k] ?? 0n) / 1e18;
+        // An event's real parents: the one it depends on (not always the event listed before it: chains can
+        // branch), plus the others where branches join. Its drivers are every event upstream of it.
+        const parentsOf = (j: number): number[] => {
+          const n = nodes[j]!;
+          const ids = [n.parent ?? (j > 0 ? nodes[j - 1]!.id : undefined), ...(n.also ?? [])].filter((x): x is string => !!x);
+          return ids.map((x) => nodes.findIndex((o) => o.id === x)).filter((x) => x >= 0);
+        };
+        const parents = parentsOf(k);
+        const upstream = new Set<number>();
+        for (const stack = [...parents]; stack.length; ) {
+          const j = stack.pop()!;
+          if (!upstream.has(j)) (upstream.add(j), stack.push(...parentsOf(j)));
+        }
+        const drivers = [...upstream].sort((a, b) => a - b);
         let ifPrev: number | undefined, ifNotPrev: number | undefined, ifAllBefore: number | undefined;
-        if (k > 0) {
-          const prev = nodes[k - 1]!.id;
-          const [both, prevYes, notPrevAndYes] = await Promise.all([p({ [prev]: true, [id]: true }), p({ [prev]: true }), p({ [prev]: false, [id]: true })]);
-          ifPrev = prevYes > 0 ? both / prevYes : undefined;
-          ifNotPrev = prevYes < 1 ? notPrevAndYes / (1 - prevYes) : undefined;
-          if (k > 1) {
-            const up = Object.fromEntries(nodes.slice(0, k).map((n) => [n.id, true]));
+        if (parents.length) {
+          const pa = Object.fromEntries(parents.map((j) => [nodes[j]!.id, true]));
+          const [both, paYes, yes] = await Promise.all([p({ ...pa, [id]: true }), p(pa), p({ [id]: true })]);
+          ifPrev = paYes > 0 ? both / paYes : undefined;
+          ifNotPrev = paYes < 1 ? (yes - both) / (1 - paYes) : undefined;
+          if (drivers.length > parents.length) {
+            const up = Object.fromEntries(drivers.map((j) => [nodes[j]!.id, true]));
             const [all, upAll] = await Promise.all([p({ ...up, [id]: true }), p(up)]);
             ifAllBefore = upAll > 0 ? all / upAll : undefined;
           }
@@ -247,25 +261,29 @@ export const TOOLS: Tool[] = [
           title: m.chain!.title,
           currency: m.currency ?? "USDC",
           target: { event: id, label: nodes[k]!.label, settles: spec?.nodes[k]?.window ?? null },
-          drivenBy: nodes.slice(0, k).map((n, j) => ({
-            event: n.id,
-            label: n.label,
+          drivenBy: drivers.map((j) => ({
+            event: nodes[j]!.id,
+            label: nodes[j]!.label,
             settles: spec?.nodes[j]?.window ?? null,
             probability: r1(Number(m.view.nodePrices[j] ?? 0n) / 1e18),
             resolved: ((m.view.resolvedMask >> j) & 1) === 1 ? (((m.view.outcomeMask >> j) & 1) === 1 ? "happened" : "did not happen") : null,
           })),
           oddsNow: r1(now),
           // name the event each conditional is on, so the answer never attributes it to the wrong one
-          link:
-            k > 0
-              ? {
-                  dependsDirectlyOn: nodes[k - 1]!.label,
-                  [`oddsIf "${nodes[k - 1]!.label}" happens`]: r1(ifPrev),
-                  [`oddsIf "${nodes[k - 1]!.label}" does not happen`]: r1(ifNotPrev),
-                  ...(k > 1 ? { [`oddsIf every earlier event (${nodes.slice(0, k).map((n) => n.label).join(", ")}) happens`]: r1(ifAllBefore) } : {}),
-                }
-              : null,
-          aiForecast: forecasters > 0 ? `${forecasters} AI agents forecast this chain` : "statistical baseline only (the AI agents have not forecast this chain)",
+          link: parents.length
+            ? (() => {
+                const on = parents.map((j) => `"${nodes[j]!.label}"`).join(" and ");
+                return {
+                  dependsDirectlyOn: parents.map((j) => nodes[j]!.label).join(" and "),
+                  [`oddsIf ${on} ${parents.length > 1 ? "all happen" : "happens"}`]: r1(ifPrev),
+                  [`oddsIf ${on} ${parents.length > 1 ? "do not all happen" : "does not happen"}`]: r1(ifNotPrev),
+                  ...(ifAllBefore !== undefined || drivers.length > parents.length
+                    ? { [`oddsIf every event upstream of it (${drivers.map((j) => nodes[j]!.label).join(", ")}) happens`]: r1(ifAllBefore) }
+                    : {}),
+                };
+              })()
+            : null,
+          aiForecast: forecasters > 0 ? `${forecasters} AI agent${forecasters === 1 ? "" : "s"} forecast this chain` : "statistical baseline only (the AI agents have not forecast this chain)",
           costOf3Shares: q3 ? `${fmt(q3.total)} USDC` : null,
         });
       }

@@ -53,6 +53,27 @@ describe("advise", () => {
     expect(r.result.headlines.map((h: { title: string }) => h.title)).toEqual(["Solana network upgrade goes live"]);
   });
 
+  it("conditions on an event's real parent when the chain branches", async () => {
+    // BTC (bit 0) drives both ETH (bit 1) and SOL (bit 2): SOL's parent is BTC, not ETH listed before it.
+    const pct = [20, 10, 10, 10, 5, 20, 5, 20].map((x) => (WAD * BigInt(x)) / 100n);
+    const B = "Mkt11111111111111111111111111111111111dd";
+    const branch: MarketListing = {
+      ...listing,
+      address: B,
+      view: { ...view, nodeCount: 3, nodePrices: [(WAD * 60n) / 100n, (WAD * 45n) / 100n, (WAD * 50n) / 100n], statePrices: pct } as unknown as MarketView,
+      chain: { chainId: "c3", title: "BTC → ETH and SOL", topicId: "0.0.3", nodes: [{ id: "btc_1", label: "BTC up" }, { id: "eth_1", label: "ETH up", parent: "btc_1" }, { id: "sol_1", label: "SOL up", parent: "btc_1" }] } as never,
+    };
+    const bport = { ...port, eventPrice: async (_m: string, mask: bigint) => pct.reduce((sum, x, st) => ((mask >> BigInt(st)) & 1n ? sum + x : sum), 0n) } as unknown as TradingPort;
+    const bctx: ToolContext = { ...ctx, ops: { ...ctx.ops, list: async () => [branch] }, reader: () => bport, trading: () => bport };
+    const r = (await callTool(bctx, "advise", { asset: "SOL" })) as { ok: true; result: any };
+    const m = r.result.markets[0];
+    expect(m.target.event).toBe("sol_1");
+    expect(m.drivenBy.map((d: { event: string }) => d.event)).toEqual(["btc_1"]);
+    expect(m.link.dependsDirectlyOn).toBe("BTC up");
+    expect(m.link['oddsIf "BTC up" happens']).toBe(66.7); // 0.40 / 0.60
+    expect(m.link['oddsIf "BTC up" does not happen']).toBe(25); // 0.10 / 0.40
+  });
+
   it("says when nothing covers the asset, and whether a market can be opened", async () => {
     const gold = (await callTool(ctx, "advise", { asset: "gold" })) as { ok: true; result: any };
     expect(gold.result.markets).toEqual([]);
