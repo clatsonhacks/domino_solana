@@ -9,6 +9,7 @@ import {
   toUnits,
   transferIx,
   updatePolicyIx,
+  vaultPda,
   withdrawEscrowIx,
   WAD,
   type MarketsClient,
@@ -217,9 +218,9 @@ interface TradeInfo {
 const txInfo = new Map<string, TradeInfo | null>();
 const tradeCache = new Map<string, { at: number; p: Promise<TradeInfo[]>; last?: TradeInfo[] }>();
 
-function tradeOf(tx: ParsedTransactionWithMeta | null, sig: string, market: string): TradeInfo | null {
+function tradeOf(tx: ParsedTransactionWithMeta | null, sig: string, vaultOwner: string): TradeInfo | null {
   if (!tx || tx.meta?.err) return null;
-  const vault = (b?: { owner?: string; uiTokenAmount: { amount: string } }[] | null) => b?.find((x) => x.owner === market)?.uiTokenAmount.amount;
+  const vault = (b?: { owner?: string; uiTokenAmount: { amount: string } }[] | null) => b?.find((x) => x.owner === vaultOwner)?.uiTokenAmount.amount;
   const pre = vault(tx.meta?.preTokenBalances);
   const post = vault(tx.meta?.postTokenBalances);
   if (post === undefined) return null;
@@ -235,11 +236,13 @@ function tradeOf(tx: ParsedTransactionWithMeta | null, sig: string, market: stri
 }
 
 async function readTrades(conn: Connection, market: string): Promise<TradeInfo[]> {
+  // the market's USDC sits in a token account owned by its vault PDA
+  const vaultOwner = vaultPda(new PublicKey(market)).toBase58();
   const sigs = (await withBackoff(() => conn.getSignaturesForAddress(new PublicKey(market), { limit: 50 }, "confirmed"))).filter((s) => !s.err);
   for (const { signature } of sigs) {
     if (txInfo.has(signature)) continue;
     try {
-      txInfo.set(signature, tradeOf(await getTransactionPaced(conn, signature), signature, market));
+      txInfo.set(signature, tradeOf(await getTransactionPaced(conn, signature), signature, vaultOwner));
     } catch {
       break; // the RPC is busy: show what is known, the next refresh continues
     }
