@@ -25,6 +25,8 @@ export interface MarketSummary {
   title: string
   category: Category
   status: "open" | "settled" | "cancelled" | "awaiting"
+  /** For a market still waiting on its AI forecasts: when they start. */
+  forecastsFrom?: string
   currency: "USDC"
   /** LMSR liquidity b, in USDC. */
   liquidity: number

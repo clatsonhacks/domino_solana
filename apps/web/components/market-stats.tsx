@@ -5,7 +5,12 @@ import { cn } from "@/lib/utils"
 export function Stats({ m, align = "right" }: { m: MarketSummary; align?: "left" | "right" }) {
   return (
     <div className={cn("font-mono text-[10px] uppercase tracking-widest text-muted-foreground", align === "right" && "md:text-right")}>
-      {m.volume > 0 ? (
+      {m.status === "awaiting" ? (
+        <>
+          <div className="text-accent">Awaiting AI forecasts</div>
+          <div title="The forecasting agents price every path first; trading opens as soon as they have.">{whenForecasts(m.forecastsFrom)}</div>
+        </>
+      ) : m.volume > 0 ? (
         <>
           <div className="text-foreground">{m.volume.toLocaleString()} USDC traded</div>
           <div>{m.traders} traders</div>
@@ -18,4 +23,12 @@ export function Stats({ m, align = "right" }: { m: MarketSummary; align?: "left"
       </div>
     </div>
   )
+}
+
+function whenForecasts(iso?: string) {
+  if (!iso) return "Opens once forecast"
+  const t = new Date(iso)
+  if (t.getTime() <= Date.now()) return "Agents forecasting now"
+  const sameDay = t.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10)
+  return `Forecasts from ${sameDay ? "" : t.toUTCString().slice(5, 11) + " "}${t.toISOString().slice(11, 16)} UTC`
 }

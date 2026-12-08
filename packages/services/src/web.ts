@@ -311,6 +311,8 @@ async function summaryOf(d: WebDeps, it: Item) {
     title: spec.title.endsWith("(hourly)") ? `${spec.title.replace(/\s*\(hourly\)$/, "").replace("->", "→")} · ${order[0]!.window.start.slice(11, 16)} UTC` : spec.title,
     category,
     status: v ? v.status : ("awaiting" as const),
+    // a market opens once the AI agents have forecast it; they start this long before its commit deadline
+    forecastsFrom: v ? undefined : new Date(Date.parse(spec.commitDeadline) - Number(process.env.FORECAST_LEAD_MIN ?? 60) * 60_000).toISOString(),
     currency: "USDC" as const,
     liquidity: v ? Number(v.b) / 1e6 : it.entry.market!.b,
     volume: Math.round(trades.filter((t) => t.side !== "open").reduce((a, t) => a + t.usdc, 0) * 100) / 100,
