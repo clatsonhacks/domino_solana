@@ -71,7 +71,18 @@ function useWalletTx() {
       await qc.invalidateQueries()
     } catch (e) {
       const msg = (e as Error).message
-      toast.error(/nothing to claim/i.test(msg) ? "Nothing to collect for this share." : /BackingClosed|backing is closed/i.test(msg) ? "Backing closed: the first event's window has started." : msg)
+      // wallets report program errors by code: 0x1772 not settled, 0x1782 nothing to claim, 0x178b backing closed
+      toast.error(
+        /nothing to claim|0x1782/i.test(msg)
+          ? "Nothing to collect for this share."
+          : /BackingClosed|backing is closed|0x178b/i.test(msg)
+            ? "Backing closed: the first event's window has started."
+            : /NotSettled|0x1772/i.test(msg)
+              ? "This market has not settled yet."
+              : /insufficient funds|0x1/i.test(msg)
+                ? "Not enough USDC in this wallet. Get test USDC from the faucet on your portfolio."
+                : msg,
+      )
     } finally {
       setBusy(null)
     }
@@ -157,11 +168,11 @@ export function MarketEarnings({ marketId }: { marketId: string }) {
               onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
               inputMode="decimal"
               aria-label="USDC to stake"
-              className="w-28 border border-border bg-background px-3 py-2 font-mono text-[14px] tabular-nums focus:border-accent focus:outline-none"
+              className="w-24 border border-border bg-background px-3 py-2 font-mono text-base tabular-nums focus:border-accent focus:outline-none sm:w-28 sm:text-[14px]"
             />
             <span className="font-mono text-[12px] text-muted-foreground">USDC</span>
-            <button disabled={busy === "back" || !(Number(amount) >= 1)} className="ml-auto bg-accent px-4 py-2 font-mono text-[12px] uppercase tracking-widest text-accent-foreground disabled:opacity-60">
-              {busy === "back" ? "Backing…" : publicKey ? "Back" : "Connect wallet"}
+            <button disabled={busy === "back" || !(Number(amount) >= 1)} className="ml-auto whitespace-nowrap bg-accent px-4 py-2.5 font-mono text-[12px] uppercase tracking-widest text-accent-foreground disabled:opacity-60">
+              {busy === "back" ? "Backing…" : publicKey ? "Back" : "Connect"}
             </button>
           </form>
         </div>
@@ -201,7 +212,7 @@ export function WalletEarnings() {
         {rows.map((r) => {
           const key = `${r.marketId}:${r.roleKey}:${r.index}`
           return (
-            <div key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-border/40 py-3 last:border-b-0">
+            <div key={key} className="grid grid-cols-1 items-center gap-2 border-b border-border/40 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-4">
               <div className="min-w-0">
                 <Link href={`/markets/${r.marketId}`} className="block truncate font-mono text-[13px] text-foreground hover:text-accent">
                   {r.title}
@@ -212,13 +223,13 @@ export function WalletEarnings() {
                   {r.stake !== undefined ? ` · ${usd(r.stake)} staked` : ""} · {r.status}
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center justify-between gap-3 sm:justify-end">
                 <span className="font-mono text-[13px] tabular-nums">{usd(r.amount)}</span>
                 {r.claimable ? (
                   <button
                     onClick={() => run(key, "/api/tx/claim-share", { market: r.marketId, role: r.roleKey, index: r.index }, `Claimed ${usd(r.amount)}`)}
                     disabled={busy === key}
-                    className="bg-accent px-3 py-1.5 font-mono text-[11px] uppercase tracking-widest text-accent-foreground disabled:opacity-60"
+                    className="bg-accent px-4 py-2 font-mono text-[11px] uppercase tracking-widest text-accent-foreground disabled:opacity-60"
                   >
                     {busy === key ? "Claiming…" : "Claim"}
                   </button>
