@@ -21,6 +21,24 @@ export interface ChatStep {
 export interface ChatReply {
   reply: string;
   steps: ChatStep[];
+  /** What the user is likely to say next, in their voice, offered as one-tap replies. */
+  next?: string[];
+}
+
+/**
+ * Split the model's closing "NEXT: a | b | c" line (follow-ups it suggests the user might send) from its reply.
+ * A reply without that line comes back whole with no follow-ups.
+ */
+export function splitNext(text: string): { reply: string; next: string[] } {
+  // the last line that starts with NEXT: (capitals, so a sentence starting "Next:" in the reply is left alone)
+  const m = /(?:^|\n)[ \t]*\**NEXT\**[ \t]*:[ \t]*([^\n]+(?:\n[^\n]+)*)\s*$/.exec(text);
+  if (!m) return { reply: text.trim(), next: [] };
+  const next = m[1]!
+    .split(/\s*\|\s*|\n+/)
+    .map((x) => x.replace(/^[-*\d.)\s"“]+|["”]+$/g, "").trim())
+    .filter((x) => x.length >= 3 && x.length <= 90)
+    .slice(0, 3);
+  return { reply: text.slice(0, m.index).trim(), next };
 }
 
 const SYSTEM = `${MCP_INSTRUCTIONS}
@@ -56,7 +74,11 @@ settles yes", "buy if its odds fall below <x>%", "buy when the news mentions <wo
 On yes, call set_scenario and confirm in one line what you will watch, that you check it every 30 seconds, and that
 it will act inside the account limits.
 When nothing covers the asset, say so; if it is a readable price (BTC, ETH, SOL, gold, USD/JPY, EUR/USD), offer to draft
-a market on it on the Create page, and offer a news scenario so you act when the story breaks. Today is ${new Date().toISOString().slice(0, 10)} (UTC).`;
+a market on it on the Create page, and offer a news scenario so you act when the story breaks.
+Finish EVERY reply with one last line: NEXT: <reply 1> | <reply 2> | <reply 3>
+These are 2 or 3 short messages (under 60 characters) the user would likely send next, written in the user's voice and
+specific to what you just said, using the real event names and numbers: e.g. "Yes, buy 3 shares of SOL up" when you
+proposed it, "Buy SOL up once ETH down settles yes", "What if BTC falls instead?", "Show me the gold chain". Today is ${new Date().toISOString().slice(0, 10)} (UTC).`;
 
 /** Extra instructions on the Create page: turn the user's question into a chain and launch it. */
 const CREATE_MODE = `The user is on the Create page. Help them turn their question into a market:
@@ -178,7 +200,7 @@ export async function agentChat(
     if (!res!.ok) throw new Error(`model error: HTTP ${res!.status} ${(await res!.text()).slice(0, 200)}`);
     const body = (await res!.json()) as { choices: { message: { content: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[] };
     const msg = body.choices[0]!.message;
-    if (!msg.tool_calls || msg.tool_calls.length === 0) return { reply: (msg.content ?? "").trim(), steps };
+    if (!msg.tool_calls || msg.tool_calls.length === 0) return { ...splitNext(msg.content ?? ""), steps };
     messages.push({ role: "assistant", content: msg.content, tool_calls: msg.tool_calls.map((c) => ({ id: c.id, type: "function", function: c.function })) });
     for (const call of msg.tool_calls) {
       let input: unknown = {};
