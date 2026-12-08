@@ -235,16 +235,30 @@ async function summaryOf(d: WebDeps, it: Item) {
   };
 }
 
+/**
+ * The chain's topic log, read in the background: a page never waits on a slow RPC for more than a few
+ * seconds, and later requests get the last read (refreshed at most once a minute).
+ */
+const viewCache = new Map<string, { at: number; p: Promise<ChainView | undefined>; last?: ChainView }>();
+async function chainViewOf(d: WebDeps, chainId: string): Promise<ChainView | undefined> {
+  let c = viewCache.get(chainId);
+  if (!c || Date.now() - c.at > 60_000) {
+    const prev = c?.last;
+    const p = d.view(chainId).catch(() => prev);
+    c = { at: Date.now(), p, last: prev };
+    viewCache.set(chainId, c);
+    const entry = c;
+    void p.then((v) => (entry.last = v ?? entry.last));
+  }
+  const timeout = new Promise<undefined>((r) => setTimeout(() => r(undefined), 4000));
+  return (await Promise.race([c.p, timeout])) ?? c.last;
+}
+
 async function detailOf(d: WebDeps, it: Item) {
   const { _paths: paths, ...s } = await summaryOf(d, it);
   const n = s.events.length;
   const { cond } = marginals(paths, n);
-  let cv: ChainView | undefined;
-  try {
-    cv = await d.view(it.entry.chainId);
-  } catch {
-    /* the topic may not be readable yet */
-  }
+  const cv = await chainViewOf(d, it.entry.chainId);
   const order = nodeOrder(it.entry.spec);
   return {
     ...s,
@@ -325,7 +339,8 @@ async function oracleFeed(d: WebDeps) {
   // Pyth settlements come from the topic logs of chains with markets.
   for (const it of (await items(d)).slice(0, 20)) {
     try {
-      const v = await d.view(it.entry.chainId);
+      const v = await chainViewOf(d, it.entry.chainId);
+      if (!v) continue;
       for (const t of v.timeline.filter((x) => x.type === "resolution" && x.nodeId)) {
         const node = it.entry.spec.nodes.find((x) => x.id === t.nodeId);
         if (node?.source.kind !== "pyth_move") continue;
