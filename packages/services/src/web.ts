@@ -408,7 +408,7 @@ async function positionsOf(d: WebDeps, owner: string) {
     const order = nodeOrder(it.entry.spec);
     for (const p of held) {
       const price = wad(it.listing.view.statePrices[p.state] ?? 0n);
-      out.push({ marketId: it.id, title: it.entry.spec.title, event: Object.fromEntries(order.map((node, i) => [node.id, ((p.state >> i) & 1) === 1])), shares: Number(p.shares) / 1e6, avgPrice: price, price });
+      out.push({ marketId: it.id, title: it.entry.spec.title, event: Object.fromEntries(order.map((node, i) => [node.id, ((p.state >> i) & 1) === 1])), shares: Number(p.shares) / 1e6, avgPrice: p.shares > 0n ? Math.max(0, Number(p.spent) / Number(p.shares)) : 0, price });
     }
   }
   return out;

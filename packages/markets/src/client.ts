@@ -343,11 +343,14 @@ export class MarketsClient {
   }
 
   /** Shares held per state (only states with a balance). */
-  async positions(market: string, owner: string): Promise<{ state: number; shares: bigint }[]> {
+  async positions(market: string, owner: string): Promise<{ state: number; shares: bigint; spent: bigint }[]> {
     const a = await this.conn.getAccountInfo(positionPda(new PublicKey(market), new PublicKey(owner)));
     if (!a) return [];
-    return decodePosition(a.data)
-      .shares.map((shares, state) => ({ state, shares }))
+    const pos = decodePosition(a.data);
+    // `spent` is the net USDC put into the whole market; each holding carries its share of it, by shares held.
+    const total = pos.shares.reduce((x, y) => x + y, 0n);
+    return pos.shares
+      .map((shares, state) => ({ state, shares, spent: total > 0n ? (pos.spent * shares) / total : 0n }))
       .filter((p) => p.shares > 0n);
   }
 
