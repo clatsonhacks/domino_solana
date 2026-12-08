@@ -140,6 +140,18 @@ export function chainSpecOf(w: WebSpec, now = Date.now()): ChainSpec {
   } as ChainSpec;
 }
 
+/** What makes two events the same: how they settle and over which window (labels may be worded differently). */
+function eventKey(n: ChainSpec["nodes"][number]): string {
+  const src = n.source.kind === "pyth_move" ? `pyth:${n.source.symbol}:${n.source.direction}:${n.source.threshold.value}` : `news:${n.source.kind === "judgment" ? n.source.question.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() : n.id}`;
+  return `${src}@${n.window.start}/${n.window.end}`;
+}
+
+/** The existing market with exactly these events over exactly these windows, if there is one. */
+export function duplicateOf(spec: ChainSpec, existing: { chainId: string; spec: ChainSpec }[]): string | undefined {
+  const key = nodeOrder(spec).map(eventKey).join(" > ");
+  return existing.find((e) => nodeOrder(e.spec).map(eventKey).join(" > ") === key)?.chainId;
+}
+
 // ------------------------------------------------------------------ views
 
 /** Bit string of a state, event 0 first ("101" = e0 yes, e1 no, e2 yes). */
@@ -617,6 +629,8 @@ export function createWebRoutes(d: WebDeps) {
     if (path === "/api/markets/draft" && typeof body.text === "string") return draftWithModel(body.text, body.current);
     if (path === "/api/markets/propose") {
       const spec = chainSpecOf(body as unknown as WebSpec);
+      const dup = duplicateOf(spec, (await d.store.chains()) as { chainId: string; spec: ChainSpec }[]);
+      if (dup) throw new HttpError(409, `this market already exists (${dup}): the same events over the same windows can only be listed once. Change a window to open another in its series.`);
       const liquidity = Math.min(Math.max(Number(body.liquidity ?? 10), 5), 500);
       const e = await d.markets.launch(spec, { b: liquidity });
       d.log?.(`[${e.chainId}] proposed from the web (${spec.nodes.length} event(s))`);
