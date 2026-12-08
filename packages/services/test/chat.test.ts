@@ -38,3 +38,27 @@ describe("agent chat", () => {
     expect(names).not.toContain("wallet");
   });
 });
+
+describe("rate limit waits", () => {
+  it("reads hours, minutes and seconds from the provider's message", async () => {
+    const asked: string[] = [];
+    let t = 1_000_000;
+    const fetch = (async (_u: string, init: RequestInit) => {
+      const model = JSON.parse(String(init.body)).model as string;
+      asked.push(model);
+      if (model === "p") return new Response(JSON.stringify({ error: { message: "tokens per day (TPD): Please try again in 1h2m3.5s." } }), { status: 429 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+    }) as typeof globalThis.fetch;
+    process.env.GROQ_MODEL = "p";
+    process.env.CHAT_FALLBACK_MODEL = "q";
+    await agentChat({} as ToolContext, [{ role: "user", content: "hi" }], { apiKey: "k", fetch, now: () => t });
+    t += 3_600_000; // an hour later "p" is still cooling (1h2m3.5s)
+    asked.length = 0;
+    await agentChat({} as ToolContext, [{ role: "user", content: "hi" }], { apiKey: "k", fetch, now: () => t });
+    expect(asked).toEqual(["q"]);
+    t += 124_000; // past it: "p" is asked first again
+    asked.length = 0;
+    await agentChat({} as ToolContext, [{ role: "user", content: "hi" }], { apiKey: "k", fetch, now: () => t });
+    expect(asked[0]).toBe("p");
+  });
+});

@@ -96,8 +96,9 @@ const DROP_KEYS = new Set(["url", "topicUrl", "network", "currency", "chainId"])
 const compact = (x: unknown) => JSON.stringify(x, (k, v) => (DROP_KEYS.has(k) ? undefined : typeof v === "bigint" ? v.toString() : v));
 
 /**
- * The free model plan allows a few thousand tokens a minute per model, and each model has its own budget. On a
- * rate limit the chat moves to the next model right away instead of waiting, and remembers when each one frees up.
+ * The free model plan allows a few thousand tokens a minute and 200k a day per model, and each model has its own
+ * budget. On a rate limit the chat moves to the next model right away instead of waiting, and remembers when each one
+ * frees up. CHAT_GROQ_API_KEY gives the chat its own key, so the forecasters and the news oracle cannot spend its budget.
  */
 const coolUntil = new Map<string, number>();
 export const chatModels = () => [
@@ -107,8 +108,8 @@ export const chatModels = () => [
 function waitOf(res: Response, body: string): number {
   const ra = Number(res.headers.get("retry-after"));
   if (Number.isFinite(ra) && ra > 0) return ra;
-  const m = /try again in (?:(\d+)m)?([\d.]+)s/i.exec(body);
-  return m ? Number(m[1] ?? 0) * 60 + Number(m[2]) : 10;
+  const m = /try again in (?:(\d+)h)?(?:(\d+)m)?([\d.]+)s/i.exec(body);
+  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3]) : 10;
 }
 
 /** The open markets in one line each, so most questions need no list_markets step. */
@@ -127,7 +128,7 @@ export async function agentChat(
   history: ChatMessage[],
   opts: { apiKey?: string; model?: string; fetch?: typeof globalThis.fetch; maxSteps?: number; mode?: "create"; now?: () => number } = {},
 ): Promise<ChatReply> {
-  const apiKey = opts.apiKey ?? process.env.GROQ_API_KEY;
+  const apiKey = opts.apiKey ?? process.env.CHAT_GROQ_API_KEY ?? process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error("the agent window needs GROQ_API_KEY on the server");
   const fetchImpl = opts.fetch ?? globalThis.fetch;
   const now = opts.now ?? Date.now;
@@ -203,7 +204,7 @@ export async function profileFromChat(
   history: ChatMessage[],
   opts: { apiKey?: string; model?: string; fetch?: typeof globalThis.fetch } = {},
 ): Promise<{ name: string; purpose: string } | undefined> {
-  const apiKey = opts.apiKey ?? process.env.GROQ_API_KEY;
+  const apiKey = opts.apiKey ?? process.env.CHAT_GROQ_API_KEY ?? process.env.GROQ_API_KEY;
   const said = history.filter((m) => m.role === "user").map((m) => m.content.slice(0, 600)).join(" / ");
   if (!apiKey || said.trim().length < 12) return undefined;
   const res = await (opts.fetch ?? globalThis.fetch)("https://api.groq.com/openai/v1/chat/completions", {
