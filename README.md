@@ -4,6 +4,24 @@
 SOL drops 1% this hour → BTC follows the next hour → ETH follows after that. One market maker prices every
 path through the chain, so when an earlier event settles, every later event reprices in the same transaction.
 
+## Live
+
+| | |
+|---|---|
+| Web app | https://domino-prediction-market.vercel.app |
+| API | https://domino-prediction-market-production.up.railway.app/api/markets |
+| MCP server | `https://domino-prediction-market-production.up.railway.app/mcp` (streamable HTTP) |
+| Market program (devnet) | [`49XEAF6YUSYQaWdLt96SyJwvbHnNMydCda9JnocYZSWC`](https://explorer.solana.com/address/49XEAF6YUSYQaWdLt96SyJwvbHnNMydCda9JnocYZSWC?cluster=devnet) |
+| Test USDC mint | [`HxMnBpMpEjLnzcWk8HV4QWhmuUKNkAjGXtqXRVppBW4e`](https://explorer.solana.com/address/HxMnBpMpEjLnzcWk8HV4QWhmuUKNkAjGXtqXRVppBW4e?cluster=devnet) |
+
+### Try it in two minutes
+
+1. Open the web app and connect Phantom or Solflare **on devnet**. You need a little devnet SOL for fees: https://faucet.solana.com.
+2. On **Portfolio**, press **Get 1,000 test USDC** (the test-dollar faucet).
+3. Open a market, pick an event or a path, and buy. The transaction is built by the API and signed in your wallet.
+4. Still on **Portfolio**, create an **agent policy**: fund its escrow and set a per-trade cap, a daily cap and the markets it may trade. Then ask the **Agent** to buy past the cap: the Solana program refuses it. Flip the kill switch and every agent trade is refused.
+5. Share a market as a **Blink** from its page, or open the **Oracle** page to see what settles next and the headlines the news oracle is reading.
+
 ## Why chains
 
 Real-world events are linked. A Fed hold moves yields, yields move the dollar, the dollar moves gold. Ordinary
@@ -39,11 +57,45 @@ distribution of up to 6 events (64 paths) with one LMSR, which lets you buy:
 (Phantom / Solflare via Wallet Standard), portfolio with the agent limits, an agent chat, and the oracle. Each
 market can be shared as a Solana Action (Blink). When the API is offline the app shows labelled demo data.
 
+- **Create**: describe a market in words ("Fed holds → gold rallies"); the API drafts the chain, picks Pyth or the
+  news oracle for each event and the time windows, and refuses a market whose events and windows are already listed.
+  The agents forecast it, and it opens on chain at their pooled forecast.
+- **Agent chat**: ask for advice on a goal ("I want exposure to SOL") and it finds the chain that drives it, with the
+  odds now and if each earlier event happens, the AI forecast and the cost of a position; or tell it "if X then Y
+  happens, buy Z" and it watches every 30 seconds. It trades from its own key inside the on-chain `AgentPolicy`.
+- **Pictures**: each market gets its own picture from an image model (Pollinations), drawn from its events.
+
+## Use it from Claude, Cursor or any MCP client
+
+```json
+{
+  "mcpServers": {
+    "domino": { "url": "https://domino-prediction-market-production.up.railway.app/mcp" }
+  }
+}
+```
+
+Tools: `list_markets`, `get_market`, `explain_market`, `quote`, `advise`, `draft_chain`, `launch_market`,
+`prepare_buy` / `prepare_sell` / `prepare_redeem` (unsigned transactions for your wallet), `buy` / `sell` (from the
+agent key, inside its on-chain limits), `set_scenario`, `set_rule`, `read_news`.
+
+## Backend
+
+One container (`Dockerfile`, `deploy/start.sh`) runs the API, the MCP server (served under `/mcp`) and the daemon:
+every 30 seconds it keeps the next hourly BTC → SOL chain queued, has the agents forecast new chains (sealed
+commits, then reveals), opens markets at their consensus, posts Pyth updates to settle price events, runs the news
+oracle and relays market state. It is deployed on Railway with a volume at `/data` (`DOMINO_DATA_DIR=/data`).
+
+All Solana calls in the process share one paced queue (about 9 requests a second; sending and confirming
+transactions go first), so it runs on the public devnet RPC or a free provider plan. Set `SOLANA_RPC_URL` to a
+provider such as Helius for headroom.
+
 ## Run it
 
 ```bash
 pnpm install
-cp .env.example .env          # fill in keys
+cp .env.example .env          # fill in keys (see the comments in it)
+echo NEXT_PUBLIC_DOMINO_API=https://domino-prediction-market-production.up.railway.app > apps/web/.env.local
 pnpm --dir apps/web dev       # http://localhost:3000
 pnpm test                     # TypeScript packages
 cargo test -p domino-math -p domino-market
