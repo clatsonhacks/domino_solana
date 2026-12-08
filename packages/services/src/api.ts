@@ -303,6 +303,7 @@ export function createApi(deps: ApiDeps) {
       try {
         reply = await agentChat(agent.context(user), clean, { mode: body.mode === "create" ? "create" : undefined });
       } catch (e) {
+        console.error(`${new Date().toISOString()} agent chat failed: ${(e as Error).message.slice(0, 400)}`);
         const busy = /429|rate limit|per day/i.test((e as Error).message);
         return send(busy ? 503 : 502, { error: busy ? "The agent's model is over its rate limit right now; try again in a minute." : `The agent could not answer: ${(e as Error).message.slice(0, 160)}` });
       }
