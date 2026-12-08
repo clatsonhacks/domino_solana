@@ -1,4 +1,5 @@
 import { canonicalJson, sha256Hex, type ChainForecast, type ChainSpec } from "@domino/core";
+import { connectionFor } from "@domino/solana";
 import {
   ComputeBudgetProgram,
   Connection,
@@ -168,7 +169,7 @@ export class MarketsClient {
   readonly signer?: Keypair;
 
   constructor(cfg: MarketsConfig) {
-    this.conn = new Connection(cfg.rpcUrl, "confirmed");
+    this.conn = connectionFor(cfg.rpcUrl);
     this.mint = cfg.mint;
     this.signer = cfg.signer;
   }

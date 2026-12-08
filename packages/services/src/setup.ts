@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, sendAndConfirmTransaction, SystemProgram, Transaction } from "@solana/web3.js";
-import { keypairJson, loadKeypair } from "@domino/solana";
+import { keypairJson, loadKeypair, connectionFor } from "@domino/solana";
 import { SPECIALISTS } from "@domino/agents";
 
 /**
@@ -68,7 +68,7 @@ export async function setupSolana(log: (m: string) => void = console.log) {
   const rpc = env.SOLANA_RPC_URL ?? "https://api.devnet.solana.com";
   if (!/devnet|localhost|127\.0\.0\.1/.test(rpc)) throw new Error("setup only runs against devnet or a local validator");
   const operator = loadKeypair(env.OPERATOR_KEY ?? "keys/deployer-keypair.json");
-  const conn = new Connection(rpc, "confirmed");
+  const conn = connectionFor(rpc);
   log(`operator ${operator.publicKey.toBase58()}: ${((await conn.getBalance(operator.publicKey)) / LAMPORTS_PER_SOL).toFixed(3)} SOL`);
 
   const keys = await readJson<Record<string, string>>(KEYS_FILE, {});

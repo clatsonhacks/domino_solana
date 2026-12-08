@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Connection, Keypair } from "@solana/web3.js";
-import { assemble, keypairJson, loadKeypair, newTopic, postMessage, readTopicRaw, type DominoMessage, type RawMemo, type TopicRecord } from "@domino/solana";
+import { assemble, keypairJson, loadKeypair, newTopic, postMessage, readTopicRaw, type DominoMessage, type RawMemo, type TopicRecord, connectionFor } from "@domino/solana";
 import type { Signer } from "./config.js";
 
 /** Writes to the on-chain topic log. Faked in tests. */
@@ -32,7 +32,7 @@ export class SolanaWriter implements TopicWriter {
     private readonly topicKeysFile: string,
     reader?: SolanaReader,
   ) {
-    this.conn = new Connection(rpcUrl, "confirmed");
+    this.conn = connectionFor(rpcUrl);
     this.reader = reader ?? new SolanaReader(rpcUrl, 0);
     try {
       this.topics = JSON.parse(readFileSync(topicKeysFile, "utf8")) as Record<string, string>;
@@ -102,7 +102,7 @@ export class SolanaReader implements TopicReader {
     private readonly ttlMs = 4000,
     private readonly cacheDir?: string,
   ) {
-    this.conn = new Connection(rpcUrl, "confirmed");
+    this.conn = connectionFor(rpcUrl);
   }
 
   async read(topicId: string): Promise<TopicRecord[]> {
