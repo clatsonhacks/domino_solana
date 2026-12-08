@@ -23,9 +23,9 @@ export function fallbackImage(category?: string, id = "") {
     if (img.src.endsWith(stock)) return
     const h = hash(id)
     const style: CSSProperties = {
-      objectPosition: `${h % 101}% ${(h >> 7) % 101}%`,
-      transform: `scale(${1.25 + ((h >> 14) % 50) / 100})${h & 1 ? " scaleX(-1)" : ""}`,
-      filter: `hue-rotate(${((h >> 3) % 7) * 12 - 36}deg) saturate(${0.7 + ((h >> 5) % 6) / 10})`,
+      objectPosition: `${h % 101}% ${(h >>> 7) % 101}%`,
+      transform: `scale(${1.25 + ((h >>> 14) % 50) / 100})${h & 1 ? " scaleX(-1)" : ""}`,
+      filter: `hue-rotate(${((h >>> 3) % 7) * 12 - 36}deg) saturate(${0.7 + ((h >>> 5) % 6) / 10})`,
     }
     Object.assign(img.style, style)
     img.src = stock
