@@ -3,7 +3,7 @@ import { LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
 import type { Domino } from "../domino.js";
 import type { MarketOps } from "../marketops.js";
 import type { DataStore } from "../store.js";
-import { AccountStore, checkTrade, fmt, recordSpend, type AgentAccount } from "./accounts.js";
+import { AccountStore, applyPolicy, checkTrade, fmt, recordSpend, type AgentAccount } from "./accounts.js";
 import { checkConditions, type NewsItem } from "./scenario.js";
 import type { ToolContext } from "./tools.js";
 import { tradingPort, type TradingPort } from "./trading.js";
@@ -158,6 +158,8 @@ export async function createAgentRuntime(deps: { ops: MarketOps; store: DataStor
               }
               const amount = BigInt(rule.shares);
               const q = await t.quoteBuy(market, mask, amount);
+              const onChain = await t.policy?.();
+              if (onChain) applyPolicy(user, onChain);
               const refused = checkTrade(user, market, q.total);
               if (refused) {
                 retire(`all conditions met, but refused: ${refused}`);

@@ -163,7 +163,7 @@ export function checkTrade(account: AgentAccount, market: string, costUnits: big
   rollDay(account, now);
   const l = account.limits;
   if (l.killed) return "the kill switch is on for this account";
-  if (l.allowedMarkets && !l.allowedMarkets.map((m) => m.toLowerCase()).includes(market.toLowerCase()))
+  if (l.allowedMarkets && !l.allowedMarkets.includes(market))
     return "this market is not on the account's allowed list";
   if (costUnits > BigInt(l.perTradeUnits)) return `cost ${fmt(costUnits)} USDC is over the per-trade limit of ${fmt(BigInt(l.perTradeUnits))}`;
   const after = BigInt(account.usage.spentUnits) + costUnits;
@@ -182,6 +182,29 @@ export function checkLaunch(account: AgentAccount, now = new Date()): string | u
   if (account.limits.killed) return "the kill switch is on for this account";
   if (account.usage.launches >= account.limits.launchesPerDay) return `already launched ${account.usage.launches} market(s) today (limit ${account.limits.launchesPerDay})`;
   return undefined;
+}
+
+/** The owner's on-chain policy as the program stores it (caps in base units, day = unix day number). */
+export interface PolicyLimits {
+  perTradeCap: bigint;
+  dailyCap: bigint;
+  day: number;
+  spentToday: bigint;
+  killed: boolean;
+  allowedMarkets: { toBase58(): string }[];
+}
+
+/**
+ * When a wallet is linked, the program enforces the owner's policy; copy it onto the account so a
+ * refusal names the owner's real caps and the kill switch stops the agent before it sends anything.
+ */
+export function applyPolicy(account: AgentAccount, p: PolicyLimits, now = new Date()): void {
+  rollDay(account, now);
+  account.limits.perTradeUnits = p.perTradeCap.toString();
+  account.limits.dailyUnits = p.dailyCap.toString();
+  account.limits.killed = p.killed;
+  account.limits.allowedMarkets = p.allowedMarkets.length ? p.allowedMarkets.map((k) => k.toBase58()) : undefined;
+  account.usage.spentUnits = p.day === Math.floor(now.getTime() / 86_400_000) ? p.spentToday.toString() : "0";
 }
 
 function rollDay(account: AgentAccount, now: Date): void {

@@ -1,7 +1,7 @@
 import { agentRedeemIx, escrowPda, MarketsClient, policyPda, WAD, type MarketView } from "@domino/markets";
 import { loadKeypair } from "@domino/solana";
 import { PublicKey } from "@solana/web3.js";
-import type { AgentAccount } from "./accounts.js";
+import type { AgentAccount, PolicyLimits } from "./accounts.js";
 
 /** What the agent's tools and rules need to trade one account (the live client implements it; tests fake it). */
 export interface TradingPort {
@@ -20,6 +20,8 @@ export interface TradingPort {
   balance(who?: string): Promise<bigint>;
   redeem(market: string): Promise<string>;
   refund(market: string): Promise<string>;
+  /** The owner's on-chain policy when a wallet is linked (null if not opened yet). */
+  policy?(): Promise<PolicyLimits | null>;
 }
 
 export const priceOf = (view: MarketView, mask: bigint): bigint => {
@@ -66,5 +68,6 @@ export function tradingPort(cfg: { rpcUrl: string; mint: PublicKey }, account?: 
       if (owner) throw new Error("refunds of agent-policy positions go to the policy escrow from the owner's wallet");
       return c.refund(m);
     },
+    ...(policy ? { policy: () => c.policy(policy) } : {}),
   };
 }

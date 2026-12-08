@@ -4,7 +4,7 @@ import type { ActionMessage } from "@domino/solana";
 import { eventMask, toUnits, type MarketsClient } from "@domino/markets";
 import { PublicKey } from "@solana/web3.js";
 import { explorerUrl } from "../marketops.js";
-import { checkLaunch, checkTrade, fmt, recordSpend, type AccountStore, type AgentAccount, type Rule } from "./accounts.js";
+import { applyPolicy, checkLaunch, checkTrade, fmt, recordSpend, type AccountStore, type AgentAccount, type Rule } from "./accounts.js";
 import type { MarketListing, MarketOps } from "../marketops.js";
 import type { Condition, NewsItem } from "./scenario.js";
 import { FEED_TOPICS, type Insight } from "./watcher.js";
@@ -423,6 +423,8 @@ export const TOOLS: Tool[] = [
       const t = ctx.trading(user);
       const mask = maskOf(m, i.event);
       const q = await t.quoteBuy(m.address, mask, units(i.shares));
+      const onChain = await t.policy?.();
+      if (onChain) applyPolicy(user, onChain, ctx.now?.());
       const why = checkTrade(user, m.address, q.total, ctx.now?.());
       if (why) throw new ToolError(`refused: ${why}`);
       const before = await t.eventPrice(m.address, mask);
