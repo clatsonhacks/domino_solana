@@ -5,6 +5,7 @@ import Link from "next/link"
 import { toast } from "sonner"
 import { apiPost, ApiError } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { agentKey } from "@/lib/wallet-tx"
 
 interface Step {
   tool: string
@@ -74,7 +75,7 @@ export function AgentChat({ compact = false, initial = [] }: { compact?: boolean
     try {
       const r = await apiPost<{ reply: string; steps: Step[] }>("/api/agent/chat", {
         messages: next.map(({ role, content }) => ({ role, content })),
-      })
+      }, agentKey())
       setMessages([...next, { role: "assistant", content: r.reply, steps: r.steps }])
     } catch (e) {
       if (e instanceof ApiError && e.status === 0) setMessages([...next, { role: "assistant", content: OFFLINE }])

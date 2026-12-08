@@ -2,10 +2,12 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { useWallet } from "@solana/wallet-adapter-react"
+import { useConnection, useWallet } from "@solana/wallet-adapter-react"
+import { useQueryClient } from "@tanstack/react-query"
 import { useWalletModal } from "@solana/wallet-adapter-react-ui"
 import { toast } from "sonner"
-import { usePolicy, usePositions } from "@/lib/api"
+import { apiPost, usePolicy, usePositions } from "@/lib/api"
+import { AGENT_KEY, explorerTx, signAndSend } from "@/lib/wallet-tx"
 import { DEMO_POLICY, DEMO_POSITIONS } from "@/lib/demo"
 import type { AgentPolicyView, Position } from "@/lib/types"
 import { PageShell, DemoBadge } from "@/components/page-shell"
@@ -40,7 +42,10 @@ export default function PortfolioPage() {
               Connect wallet to see yours
             </button>
           ) : (
-            <DemoBadge show={demo} />
+            <>
+              <DemoBadge show={demo} />
+              <Faucet owner={owner} />
+            </>
           )}
         </div>
       }
@@ -64,6 +69,55 @@ export default function PortfolioPage() {
         <PolicyCard pol={pol} preview={preview} />
       </div>
     </PageShell>
+  )
+}
+
+/** Hook: send a transaction the API built for this wallet, then refresh the wallet's data. */
+function useWalletTx() {
+  const { publicKey, signTransaction } = useWallet()
+  const { connection } = useConnection()
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  async function run(path: string, body: Record<string, unknown>, done: string) {
+    if (!publicKey || !signTransaction) return toast.error("Connect a wallet first")
+    setBusy(true)
+    try {
+      const r = await apiPost<{ tx: string; apiKey?: string }>(path, { owner: publicKey.toBase58(), ...body })
+      if (r.apiKey) window.localStorage.setItem(AGENT_KEY, r.apiKey)
+      const sig = await signAndSend(connection, signTransaction, r.tx)
+      toast.success(done, { action: { label: "Explorer", onClick: () => window.open(explorerTx(sig), "_blank") } })
+      await qc.invalidateQueries()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { run, busy }
+}
+
+function Faucet({ owner }: { owner: string }) {
+  const [busy, setBusy] = useState(false)
+  const qc = useQueryClient()
+  return (
+    <button
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true)
+        try {
+          const r = await apiPost<{ usdc: number; sig: string }>("/api/faucet", { owner })
+          toast.success(`${r.usdc} test USDC sent to your wallet`, { action: { label: "Explorer", onClick: () => window.open(explorerTx(r.sig), "_blank") } })
+          await qc.invalidateQueries()
+        } catch (e) {
+          toast.error((e as Error).message)
+        } finally {
+          setBusy(false)
+        }
+      }}
+      className="border border-border px-4 py-2 font-mono text-[10px] uppercase tracking-widest hover:border-accent hover:text-accent disabled:opacity-50"
+    >
+      {busy ? "Sending…" : "Get 1,000 test USDC"}
+    </button>
   )
 }
 
@@ -133,8 +187,10 @@ function PolicyCard({ pol, preview }: { pol: AgentPolicyView | null; preview: bo
   const [perTrade, setPerTrade] = useState(pol?.perTradeCap ?? 10)
   const [daily, setDaily] = useState(pol?.dailyCap ?? 50)
   const [killed, setKilled] = useState(pol?.killed ?? false)
+  const [deposit, setDeposit] = useState(25)
   const used = pol ? Math.min(1, pol.spentToday / pol.dailyCap) : 0
-  const save = (what: string) => toast(preview ? "Connect a wallet to change your agent's limits" : `${what}: sign the update in your wallet`)
+  const { run, busy } = useWalletTx()
+  const guard = (f: () => void) => () => (preview ? toast("Connect a wallet to set up your agent") : f())
 
   return (
     <aside className="h-fit border border-border bg-card/60">
@@ -152,8 +208,25 @@ function PolicyCard({ pol, preview }: { pol: AgentPolicyView | null; preview: bo
       {!pol ? (
         <div className="space-y-4 px-5 py-6 font-mono text-[11px] text-muted-foreground">
           <p>You have no agent yet. Create one: fund an escrow, set caps, and the agent key can only trade inside them.</p>
-          <button onClick={() => save("Create agent")} className="w-full bg-accent py-3 text-xs uppercase tracking-widest text-accent-foreground">
-            Create agent policy
+          {[
+            ["Escrow deposit", deposit, setDeposit, 0, 500],
+            ["Per trade cap", perTrade, setPerTrade, 1, 100],
+            ["Daily cap", daily, setDaily, 5, 500],
+          ].map(([label, v, set, min, max]) => (
+            <label key={label as string} className="block">
+              <div className="mb-2 flex justify-between text-[10px] uppercase tracking-widest">
+                <span>{label as string}</span>
+                <span className="text-foreground">{v as number} USDC</span>
+              </div>
+              <input type="range" min={min as number} max={max as number} value={v as number} onChange={(e) => (set as (n: number) => void)(Number(e.target.value))} className="w-full accent-[var(--accent)]" />
+            </label>
+          ))}
+          <button
+            disabled={busy}
+            onClick={guard(() => run("/api/tx/policy/create", { perTradeCap: perTrade, dailyCap: Math.max(daily, perTrade), deposit }, "Agent created: its limits now live on chain"))}
+            className="w-full bg-accent py-3 text-xs uppercase tracking-widest text-accent-foreground disabled:opacity-50"
+          >
+            {busy ? "Waiting for your wallet…" : "Create agent policy"}
           </button>
         </div>
       ) : (
@@ -207,20 +280,27 @@ function PolicyCard({ pol, preview }: { pol: AgentPolicyView | null; preview: bo
           ))}
 
           <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => save("Update caps")} className="border border-border py-2.5 text-[10px] uppercase tracking-widest hover:border-accent hover:text-accent">
+            <button disabled={busy} onClick={guard(() => run("/api/tx/policy/update", { perTradeCap: perTrade, dailyCap: Math.max(daily, perTrade) }, "Caps updated on chain"))} className="border border-border py-2.5 text-[10px] uppercase tracking-widest hover:border-accent hover:text-accent">
               Save caps
             </button>
             <button
-              onClick={() => {
-                setKilled((k) => !k)
-                save(killed ? "Resume agent" : "Kill switch")
-              }}
+              disabled={busy}
+              onClick={guard(() => {
+                const next = !killed
+                void run("/api/tx/policy/update", { killed: next }, next ? "Kill switch on: the program refuses every agent trade" : "Agent resumed").then(() => setKilled(next))
+              })}
               className={cn("border py-2.5 text-[10px] uppercase tracking-widest", killed ? "border-emerald-400/60 text-emerald-300" : "border-red-400/60 text-red-300 hover:bg-red-400/10")}
             >
               {killed ? "Resume" : "Kill switch"}
             </button>
           </div>
-          <button onClick={() => save("Withdraw escrow")} className="w-full text-[10px] uppercase tracking-widest text-muted-foreground hover:text-foreground">
+          <div className="flex gap-2">
+            <button disabled={busy} onClick={guard(() => run("/api/tx/policy/deposit", { amount: deposit }, `Deposited ${deposit} USDC to the escrow`))} className="flex-1 border border-border py-2.5 text-[10px] uppercase tracking-widest hover:border-accent hover:text-accent">
+              Deposit {deposit} USDC
+            </button>
+            <input type="number" min={1} value={deposit} onChange={(e) => setDeposit(Math.max(1, Number(e.target.value)))} className="w-20 border border-border bg-transparent px-2 text-right" />
+          </div>
+          <button disabled={busy} onClick={guard(() => run("/api/tx/policy/withdraw", {}, "Escrow withdrawn to your wallet"))} className="w-full text-[10px] uppercase tracking-widest text-muted-foreground hover:text-foreground">
             Withdraw escrow →
           </button>
         </div>
