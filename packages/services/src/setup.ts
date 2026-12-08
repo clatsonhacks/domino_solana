@@ -49,7 +49,7 @@ export async function fillEnv(entries: Record<string, string>, path = ENV): Prom
     }
     filled.push(k);
   }
-  await writeFile(path, lines.join("\n"), { mode: 0o600 });
+  await writeFile(path, `${lines.join("\n").replace(/\n+$/, "")}\n`, { mode: 0o600 });
   return filled;
 }
 

@@ -267,6 +267,6 @@ function need(x: string | undefined): string {
 }
 
 main().catch((e) => {
-  console.error(e instanceof Error ? e.message : e);
+  console.error(e instanceof Error && process.env.DOMINO_DEBUG ? e.stack : e instanceof Error ? e.message : e);
   process.exit(1);
 });
