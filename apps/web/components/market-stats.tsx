@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 /** Volume, traders and liquidity, with no made-up numbers for new markets. */
 export function Stats({ m, align = "right" }: { m: MarketSummary; align?: "left" | "right" }) {
   return (
-    <div className={cn("font-mono text-[10px] uppercase tracking-widest text-muted-foreground", align === "right" && "md:text-right")}>
+    <div className={cn("font-mono text-[12px] uppercase tracking-widest text-muted-foreground", align === "right" && "md:text-right")}>
       {m.status === "awaiting" ? (
         <>
           <div className="text-accent">Awaiting AI forecasts</div>

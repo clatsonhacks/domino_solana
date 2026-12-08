@@ -18,7 +18,7 @@ function useSplitFlapAudio() {
 }
 
 export function SplitFlapAudioProvider({ children }: { children: React.ReactNode }) {
-  const [isMuted, setIsMuted] = useState(true)
+  const [isMuted, setIsMuted] = useState(false)
   const audioContextRef = useRef<AudioContext | null>(null)
 
   const getAudioContext = useCallback(() => {
@@ -110,7 +110,7 @@ export function SplitFlapMuteToggle({ className = "" }: { className?: string }) 
   return (
     <button
       onClick={audio.toggleMute}
-      className={`inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors duration-200 ${className}`}
+      className={`inline-flex items-center gap-2 font-mono text-[12px] uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors duration-200 ${className}`}
       aria-label={audio.isMuted ? "Unmute sound effects" : "Mute sound effects"}
     >
       {audio.isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}

@@ -98,7 +98,7 @@ export function WorkSection() {
       {/* Section header */}
       <div ref={headerRef} className="mb-16 flex items-end justify-between">
         <div>
-          <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-accent">02 / How it works</span>
+          <span className="font-mono text-[12px] uppercase tracking-[0.3em] text-accent">02 / How it works</span>
           <h2 className="mt-4 font-display text-5xl md:text-7xl tracking-tight">THE MECHANISM</h2>
         </div>
         <p className="hidden md:block max-w-xs font-mono text-xs text-muted-foreground text-right leading-relaxed">
@@ -174,7 +174,7 @@ function WorkCard({
 
       {/* Content */}
       <div className="relative z-10">
-        <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+        <span className="font-mono text-[12px] uppercase tracking-widest text-muted-foreground">
           {experiment.medium}
         </span>
         <h3
@@ -202,7 +202,7 @@ function WorkCard({
       {/* Index marker */}
       <span
         className={cn(
-          "absolute bottom-4 right-4 font-mono text-[10px] transition-colors duration-300",
+          "absolute bottom-4 right-4 font-mono text-[12px] transition-colors duration-300",
           isActive ? "text-accent" : "text-muted-foreground/70",
         )}
       >

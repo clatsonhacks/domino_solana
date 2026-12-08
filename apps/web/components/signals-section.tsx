@@ -116,10 +116,10 @@ export function SignalsSection() {
 
       {/* Section header */}
       <div ref={headerRef} className="mb-16 pr-6 md:pr-12">
-        <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-accent">01 / Live chains</span>
+        <span className="font-mono text-[12px] uppercase tracking-[0.3em] text-accent">01 / Live chains</span>
         <h2 className="mt-4 font-display text-5xl md:text-7xl tracking-tight">OPEN MARKETS</h2>
         {markets.data?.demo && (
-          <span className="mt-3 inline-block border border-accent/40 px-2 py-1 font-mono text-[9px] uppercase tracking-widest text-accent">demo data: API offline</span>
+          <span className="mt-3 inline-block border border-accent/40 px-2 py-1 font-mono text-[11px] uppercase tracking-widest text-accent">demo data: API offline</span>
         )}
       </div>
 
@@ -161,10 +161,10 @@ function SignalCard({ market, index }: { market: MarketSummary; index: number })
 
         {/* Issue number - editorial style */}
         <div className="flex items-baseline justify-between mb-8">
-          <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
+          <span className="font-mono text-[12px] uppercase tracking-[0.3em] text-muted-foreground">
             No. {String(index + 1).padStart(2, "0")}
           </span>
-          <span className="font-mono text-[10px] uppercase text-muted-foreground">{market.category}</span>
+          <span className="font-mono text-[12px] uppercase text-muted-foreground">{market.category}</span>
         </div>
 
         {/* Title */}

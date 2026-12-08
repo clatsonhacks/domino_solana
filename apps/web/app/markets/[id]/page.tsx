@@ -72,13 +72,13 @@ function Market({ id }: { id: string }) {
           <div className={cn("flex flex-wrap items-center gap-2 p-4", m.image && "absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background/80 to-transparent pt-12")}>
             {siblings.length > 1 && m.series && (
               <>
-                <span className="mr-1 font-mono text-[9px] uppercase tracking-widest text-muted-foreground">{m.series.title}: same chain, other windows</span>
+                <span className="mr-1 font-mono text-[11px] uppercase tracking-widest text-muted-foreground">{m.series.title}: same chain, other windows</span>
                 {siblings.map((s) => (
                   <Link
                     key={s.id}
                     href={`/markets/${s.id}`}
                     className={cn(
-                      "border px-2 py-1 font-mono text-[10px] tracking-wider",
+                      "border px-2 py-1 font-mono text-[12px] tracking-wider",
                       s.id === m.id ? "border-accent text-accent" : "border-border bg-background/60 text-muted-foreground hover:text-foreground",
                     )}
                   >
@@ -114,10 +114,10 @@ function Section({ n, title, children, note }: { n: string; title: string; child
     <section>
       <div className="mb-6 border-b border-border/50 pb-3 md:flex md:items-end md:justify-between md:gap-4">
         <h2 className="font-display text-3xl tracking-tight">
-          <span className="mr-3 align-middle font-mono text-[10px] tracking-[0.3em] text-accent">{n}</span>
+          <span className="mr-3 align-middle font-mono text-[12px] tracking-[0.3em] text-accent">{n}</span>
           {title}
         </h2>
-        {note && <span className="mt-1 block font-mono text-[10px] text-muted-foreground">{note}</span>}
+        {note && <span className="mt-1 block font-mono text-[12px] text-muted-foreground">{note}</span>}
       </div>
       {children}
     </section>
@@ -152,7 +152,7 @@ function ChainView({ m, selected, onSelect }: { m: MarketDetail; selected: numbe
           return (
             <li key={e.id}>
               {link && (
-                <div className="ml-5 border-l border-accent/50 py-2 pl-4 font-mono text-[10px] text-muted-foreground">
+                <div className="ml-5 border-l border-accent/50 py-2 pl-4 font-mono text-[12px] text-muted-foreground">
                   If {m.events[i - 1].label} happens: <span className="text-foreground">{pct(link.ifHappened)}</span> · if not: {pct(link.ifNot)}
                 </div>
               )}
@@ -160,10 +160,10 @@ function ChainView({ m, selected, onSelect }: { m: MarketDetail; selected: numbe
                 onClick={() => onSelect(i)}
                 className={cn("flex w-full items-center gap-4 border p-3 text-left", selected === i ? "border-accent bg-accent/[0.06]" : "border-border/60")}
               >
-                <span className="w-8 font-mono text-[10px] text-muted-foreground">{String(i + 1).padStart(2, "0")}</span>
+                <span className="w-8 font-mono text-[12px] text-muted-foreground">{String(i + 1).padStart(2, "0")}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-mono text-[12px] uppercase tracking-wider">{e.label}</span>
-                  <span className="block font-mono text-[9px] uppercase tracking-widest text-muted-foreground">{source(e)}</span>
+                  <span className="block font-mono text-[13px] uppercase tracking-wider">{e.label}</span>
+                  <span className="block font-mono text-[11px] uppercase tracking-widest text-muted-foreground">{source(e)}</span>
                 </span>
                 <span className={cn("font-display text-3xl", e.resolved === null ? "text-accent" : "text-muted-foreground")}>{odds(e)}</span>
               </button>
@@ -179,7 +179,7 @@ function ChainView({ m, selected, onSelect }: { m: MarketDetail; selected: numbe
           return (
             <div key={e.id} className="flex items-stretch">
               {link && (
-                <div className="flex w-28 shrink-0 flex-col items-center justify-center gap-1 px-2 text-center font-mono text-[10px] text-muted-foreground">
+                <div className="flex w-28 shrink-0 flex-col items-center justify-center gap-1 px-2 text-center font-mono text-[12px] text-muted-foreground">
                   <span className="text-foreground/80">if it happens → {pct(link.ifHappened)}</span>
                   <span className="h-px w-full bg-gradient-to-r from-border via-accent/60 to-border" />
                   <span>if not → {pct(link.ifNot)}</span>
@@ -194,8 +194,8 @@ function ChainView({ m, selected, onSelect }: { m: MarketDetail; selected: numbe
               >
                 <span className={cn("font-display text-4xl leading-none", e.resolved === null ? "text-accent" : "text-muted-foreground")}>{odds(e)}</span>
                 <Tile e={e} active={selected === i} />
-                <span className="text-center font-mono text-[11px] uppercase tracking-wider">{e.label}</span>
-                <span className="text-center font-mono text-[9px] uppercase tracking-widest text-muted-foreground">{source(e)}</span>
+                <span className="text-center font-mono text-[13px] uppercase tracking-wider">{e.label}</span>
+                <span className="text-center font-mono text-[11px] uppercase tracking-widest text-muted-foreground">{source(e)}</span>
               </button>
             </div>
           )
@@ -209,7 +209,7 @@ function Paths({ m }: { m: MarketDetail }) {
   const top = m.paths.slice(0, 8)
   return (
     <Section n="02" title="Every way it can play out" note="One market maker prices all of them, so they always add up to 100%">
-      <div className="mb-3 flex gap-4 font-mono text-[10px] text-muted-foreground">
+      <div className="mb-3 flex gap-4 font-mono text-[12px] text-muted-foreground">
         <span><span className="text-emerald-400">✓</span> happens</span>
         <span><span className="text-red-400">✕</span> doesn&apos;t happen</span>
       </div>
@@ -218,7 +218,7 @@ function Paths({ m }: { m: MarketDetail }) {
           <div key={p.path} className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-3">
             <div className="relative min-h-8 border border-border/60">
               <div className="absolute inset-y-0 left-0 bg-accent/20" style={{ width: `${Math.max(1, p.probability * 100)}%` }} />
-              <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 font-mono text-[11px]">
+              <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 font-mono text-[13px]">
                 {p.path.split("").map((b, i) => (
                   <span key={i} className={b === "1" ? "text-foreground" : "text-muted-foreground"}>
                     <span className={b === "1" ? "text-emerald-400" : "text-red-400"}>{b === "1" ? "✓" : "✕"}</span> {m.events[i].label}
@@ -229,7 +229,7 @@ function Paths({ m }: { m: MarketDetail }) {
             <span className="text-right font-mono text-xs">{pct(p.probability)}</span>
           </div>
         ))}
-        {m.paths.length > top.length && <p className="font-mono text-[10px] text-muted-foreground">+ {m.paths.length - top.length} less likely paths</p>}
+        {m.paths.length > top.length && <p className="font-mono text-[12px] text-muted-foreground">+ {m.paths.length - top.length} less likely paths</p>}
       </div>
     </Section>
   )
@@ -242,9 +242,9 @@ function Forecasts({ m }: { m: MarketDetail }) {
   return (
     <Section n="03" title="AI forecasters" note="Each forecast is sealed on Solana before the deadline, then scored link by link against a baseline">
       <div className="hidden md:block">
-        <table className="w-full font-mono text-[11px]">
+        <table className="w-full font-mono text-[13px]">
           <thead>
-            <tr className="text-left text-[9px] uppercase tracking-widest text-muted-foreground">
+            <tr className="text-left text-[11px] uppercase tracking-widest text-muted-foreground">
               <th className="pb-3 font-normal">Agent</th>
               <th className="pb-3 font-normal">{m.events[0].label}</th>
               {m.links.map((l) => (
@@ -258,7 +258,7 @@ function Forecasts({ m }: { m: MarketDetail }) {
               <tr key={f.agent} className="border-t border-border/60">
                 <td className="py-3 pr-4">
                   <div className="text-foreground">{f.agent}</div>
-                  <div className="text-[9px] uppercase tracking-widest text-muted-foreground">{f.role}</div>
+                  <div className="text-[11px] uppercase tracking-widest text-muted-foreground">{f.role}</div>
                 </td>
                 <td className="py-3">{pct(f.first)}</td>
                 {f.links.map((l) => (
@@ -272,12 +272,12 @@ function Forecasts({ m }: { m: MarketDetail }) {
       </div>
       <div className="space-y-3 md:hidden">
         {m.forecasts.map((f) => (
-          <div key={f.agent} className="border border-border/50 p-3 font-mono text-[11px]">
+          <div key={f.agent} className="border border-border/50 p-3 font-mono text-[13px]">
             <div className="flex items-baseline justify-between">
               <span className="text-foreground">{f.agent}</span>
               <span className={skillColor(f.skill)}>Score {skill(f.skill)}</span>
             </div>
-            <div className="text-[9px] uppercase tracking-widest text-muted-foreground">{f.role}</div>
+            <div className="text-[11px] uppercase tracking-widest text-muted-foreground">{f.role}</div>
             <dl className="mt-2 space-y-1">
               <div className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">{m.events[0].label}</dt>
@@ -303,15 +303,15 @@ function Settlement({ m }: { m: MarketDetail }) {
       <ol className="grid gap-4 md:grid-cols-2">
         {m.events.map((e, i) => (
           <li key={e.id} className="border border-border/50 p-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono text-[10px] uppercase tracking-widest">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono text-[12px] uppercase tracking-widest">
               <span className="text-muted-foreground">Event {i + 1} · {hhmm(e.windowStart)}–{hhmm(e.windowEnd)} UTC</span>
               <span className={e.settlement.kind === "pyth" ? "text-accent" : "text-foreground/85"}>
                 {e.settlement.kind === "pyth" ? `Pyth · ${e.settlement.feed}` : "News oracle"}
               </span>
             </div>
             <div className="mt-2 font-display text-2xl">{e.label}</div>
-            <p className="mt-2 font-mono text-[11px] leading-relaxed text-muted-foreground">{e.settlement.rule}</p>
-            <p className="mt-3 font-mono text-[9px] uppercase tracking-widest text-muted-foreground">
+            <p className="mt-2 font-mono text-[13px] leading-relaxed text-muted-foreground">{e.settlement.rule}</p>
+            <p className="mt-3 font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
               {e.settlement.kind === "pyth" ? "Anyone can post the price; the program checks it" : "The resolver posts a record anyone can replay"}
             </p>
           </li>
@@ -325,12 +325,12 @@ function Activity({ m }: { m: MarketDetail }) {
   return (
     <Section n="05" title="On-chain activity">
       {m.activity.length === 0 ? (
-        <p className="border border-dashed border-border p-5 font-mono text-[11px] text-muted-foreground">No trades yet. The first buy shows up here with its Solana transaction.</p>
+        <p className="border border-dashed border-border p-5 font-mono text-[13px] text-muted-foreground">No trades yet. The first buy shows up here with its Solana transaction.</p>
       ) : (
-        <ul className="divide-y divide-border/40 font-mono text-[11px]">
+        <ul className="divide-y divide-border/40 font-mono text-[13px]">
           {m.activity.map((a, i) => (
             <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
-              <span className="w-14 text-[9px] uppercase tracking-widest text-accent">{a.kind}</span>
+              <span className="w-14 text-[11px] uppercase tracking-widest text-accent">{a.kind}</span>
               <span className="min-w-0 flex-1 text-foreground/85">{a.text}</span>
               {a.sig && (
                 <a href={explorer(a.sig)} target="_blank" rel="noreferrer" className="truncate text-muted-foreground hover:text-accent">
@@ -350,16 +350,16 @@ function Closed({ m }: { m: MarketDetail }) {
   const title = m.status === "settled" ? "Settled" : m.status === "cancelled" ? "Cancelled" : "Opening soon"
   return (
     <div className="border border-border bg-card/60 p-5 backdrop-blur-sm">
-      <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-accent">{title}</span>
+      <span className="font-mono text-[12px] uppercase tracking-[0.3em] text-accent">{title}</span>
       {m.status === "awaiting" ? (
-        <p className="mt-3 font-mono text-[11px] leading-relaxed text-foreground/85">
+        <p className="mt-3 font-mono text-[13px] leading-relaxed text-foreground/85">
           The AI agents price every path first; trading opens on Solana as soon as they have. The odds shown are their forecast.
         </p>
       ) : (
         <>
           <ul className="mt-4 space-y-2">
             {m.events.map((e) => (
-              <li key={e.id} className="flex items-baseline justify-between gap-3 font-mono text-[11px]">
+              <li key={e.id} className="flex items-baseline justify-between gap-3 font-mono text-[13px]">
                 <span className="text-foreground/90">{e.label}</span>
                 <span className={cn("shrink-0 uppercase tracking-widest", e.resolved === null ? "text-muted-foreground" : e.resolved ? "text-emerald-300" : "text-red-300")}>
                   {e.resolved === null ? "void" : e.resolved ? "yes" : "no"}
@@ -367,7 +367,7 @@ function Closed({ m }: { m: MarketDetail }) {
               </li>
             ))}
           </ul>
-          <p className="mt-4 font-mono text-[11px] leading-relaxed text-muted-foreground">
+          <p className="mt-4 font-mono text-[13px] leading-relaxed text-muted-foreground">
             {m.status === "settled"
               ? "Every share on the path that happened pays 1 USDC. If you hold any, collect them in one transaction."
               : "No outcome was recorded in time, so every trader gets back what they paid."}
@@ -438,8 +438,8 @@ function Ticket({ m, selected, onSelect, demo }: { m: MarketDetail; selected: nu
   return (
     <div className="border border-border bg-card/60 backdrop-blur-sm">
       <div className="border-b border-border px-5 py-4">
-        <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-accent">Trade ticket</span>
-        <div className="mt-3 grid grid-cols-2 border border-border font-mono text-[10px] uppercase tracking-widest">
+        <span className="font-mono text-[12px] uppercase tracking-[0.3em] text-accent">Trade ticket</span>
+        <div className="mt-3 grid grid-cols-2 border border-border font-mono text-[12px] uppercase tracking-widest">
           {(["one", "path"] as const).map((k) => (
             <button
               key={k}
@@ -453,7 +453,7 @@ function Ticket({ m, selected, onSelect, demo }: { m: MarketDetail; selected: nu
             </button>
           ))}
         </div>
-        <p className="mt-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
+        <p className="mt-2 font-mono text-[12px] leading-relaxed text-muted-foreground">
           {mode === "one" ? "Bet on a single event, whatever happens before it." : "Bet that two events in a row both happen. Cheaper, pays only on that path."}
         </p>
         <div className="mt-3 flex flex-wrap gap-1.5">
@@ -463,7 +463,7 @@ function Ticket({ m, selected, onSelect, demo }: { m: MarketDetail; selected: nu
               onClick={() => onSelect(i)}
               disabled={e.resolved !== null || (mode === "path" && i === 0)}
               className={cn(
-                "border px-2 py-1 font-mono text-[10px] uppercase tracking-wider transition-colors disabled:opacity-40",
+                "border px-2 py-1 font-mono text-[12px] uppercase tracking-wider transition-colors disabled:opacity-40",
                 selected === i ? "border-accent text-accent" : "border-border text-muted-foreground hover:text-foreground",
               )}
             >
@@ -477,13 +477,13 @@ function Ticket({ m, selected, onSelect, demo }: { m: MarketDetail; selected: nu
         {pathMode ? (
           <div className="space-y-2">
             <div className="border border-emerald-400/80 bg-emerald-400/10 p-3 text-emerald-300">
-              <div className="font-mono text-[9px] uppercase tracking-widest">Both happen</div>
+              <div className="font-mono text-[11px] uppercase tracking-widest">Both happen</div>
               <div className="font-display text-2xl tracking-wide">
                 {prev!.label} → {ev.label} · {pct(price)}
               </div>
             </div>
             {ifPrev !== undefined && (
-              <p className="font-mono text-[10px] text-muted-foreground">
+              <p className="font-mono text-[12px] text-muted-foreground">
                 {ev.label} if {prev!.label} happens: <span className="text-foreground">{pct(ifPrev)}</span> (on its own: {pct(pYes)})
               </p>
             )}
@@ -505,11 +505,11 @@ function Ticket({ m, selected, onSelect, demo }: { m: MarketDetail; selected: nu
           </div>
         )}
         {mode === "path" && !pathMode && (
-          <p className="font-mono text-[10px] text-muted-foreground">Pick an event whose previous event is still open.</p>
+          <p className="font-mono text-[12px] text-muted-foreground">Pick an event whose previous event is still open.</p>
         )}
 
         <div>
-          <div className="mb-2 flex justify-between font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+          <div className="mb-2 flex justify-between font-mono text-[12px] uppercase tracking-widest text-muted-foreground">
             <span>Shares</span>
             <span>1 share pays 1 USDC</span>
           </div>
@@ -526,7 +526,7 @@ function Ticket({ m, selected, onSelect, demo }: { m: MarketDetail; selected: nu
           </div>
         </div>
 
-        <dl className="space-y-2 border-t border-border/60 pt-4 font-mono text-[11px]">
+        <dl className="space-y-2 border-t border-border/60 pt-4 font-mono text-[13px]">
           {[
             ["You bet on", betLabel],
             ["You pay", `${(cost + fee).toFixed(2)} USDC`],
@@ -549,7 +549,7 @@ function Ticket({ m, selected, onSelect, demo }: { m: MarketDetail; selected: nu
           {!publicKey ? "Connect wallet to buy" : busy ? "Waiting for wallet…" : "Buy"}
         </button>
 
-        <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-widest">
+        <div className="flex items-center justify-between font-mono text-[12px] uppercase tracking-widest">
           {API_BASE ? (
             <button
               onClick={() => {

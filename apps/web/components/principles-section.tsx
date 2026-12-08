@@ -93,7 +93,7 @@ export function PrinciplesSection() {
     <section ref={sectionRef} id="principles" className="relative py-32 pl-6 md:pl-28 pr-6 md:pr-12">
       {/* Section header */}
       <div ref={headerRef} className="mb-24">
-        <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-accent">03 / Why Solana</span>
+        <span className="font-mono text-[12px] uppercase tracking-[0.3em] text-accent">03 / Why Solana</span>
         <h2 className="mt-4 font-display text-5xl md:text-7xl tracking-tight">BUILT ON SOLANA</h2>
       </div>
 
@@ -107,7 +107,7 @@ export function PrinciplesSection() {
             }`}
           >
             {/* Annotation label */}
-            <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground mb-4">
+            <span className="font-mono text-[12px] uppercase tracking-[0.3em] text-muted-foreground mb-4">
               {principle.number} / {principle.titleParts[0].text.split(" ")[0]}
             </span>
 

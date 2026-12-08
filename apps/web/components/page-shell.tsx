@@ -9,7 +9,7 @@ export function PageShell({ kicker, title, aside, children, className }: { kicke
       <div className={cn("relative z-10 pt-28 pb-24 pl-6 md:pl-28 pr-6 md:pr-12", className)}>
         <div className="mb-12 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div>
-            <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-accent">{kicker}</span>
+            <span className="font-mono text-[12px] uppercase tracking-[0.3em] text-accent">{kicker}</span>
             <h1 className="mt-3 font-display text-5xl md:text-7xl leading-none tracking-tight">{title}</h1>
           </div>
           {aside}
@@ -23,7 +23,7 @@ export function PageShell({ kicker, title, aside, children, className }: { kicke
 export function DemoBadge({ show }: { show?: boolean }) {
   if (!show) return null
   return (
-    <span className="inline-block border border-accent/40 px-2 py-1 font-mono text-[9px] uppercase tracking-widest text-accent">
+    <span className="inline-block border border-accent/40 px-2 py-1 font-mono text-[11px] uppercase tracking-widest text-accent">
       demo data: API offline
     </span>
   )

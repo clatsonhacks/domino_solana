@@ -75,14 +75,14 @@ export function ColophonSection() {
     >
       {/* Section header */}
       <div ref={headerRef} className="mb-16">
-        <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-accent">04 / Stack</span>
+        <span className="font-mono text-[12px] uppercase tracking-[0.3em] text-accent">04 / Stack</span>
         <h2 className="mt-4 font-display text-5xl md:text-7xl tracking-tight">UNDER THE HOOD</h2>
       </div>
 
       {/* Multi-column layout */}
       <div ref={gridRef} className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-8 md:gap-12">
         <div className="col-span-1">
-          <h4 className="font-mono text-[9px] uppercase tracking-[0.3em] text-muted-foreground mb-4">Programs</h4>
+          <h4 className="font-mono text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-4">Programs</h4>
           <ul className="space-y-2">
             <li className="font-mono text-xs text-foreground/80">domino_market</li>
             <li className="font-mono text-xs text-foreground/80">domino_registry</li>
@@ -90,21 +90,21 @@ export function ColophonSection() {
           </ul>
         </div>
         <div className="col-span-1">
-          <h4 className="font-mono text-[9px] uppercase tracking-[0.3em] text-muted-foreground mb-4">Settlement</h4>
+          <h4 className="font-mono text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-4">Settlement</h4>
           <ul className="space-y-2">
             <li className="font-mono text-xs text-foreground/80">Pyth (on-chain verified)</li>
             <li className="font-mono text-xs text-foreground/80">News oracle</li>
           </ul>
         </div>
         <div className="col-span-1">
-          <h4 className="font-mono text-[9px] uppercase tracking-[0.3em] text-muted-foreground mb-4">Collateral</h4>
+          <h4 className="font-mono text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-4">Collateral</h4>
           <ul className="space-y-2">
             <li className="font-mono text-xs text-foreground/80">USDC (devnet)</li>
             <li className="font-mono text-xs text-foreground/80">Test dollar faucet</li>
           </ul>
         </div>
         <div className="col-span-1">
-          <h4 className="font-mono text-[9px] uppercase tracking-[0.3em] text-muted-foreground mb-4">Wallets</h4>
+          <h4 className="font-mono text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-4">Wallets</h4>
           <ul className="space-y-2">
             <li className="font-mono text-xs text-foreground/80">Phantom</li>
             <li className="font-mono text-xs text-foreground/80">Solflare</li>
@@ -112,7 +112,7 @@ export function ColophonSection() {
           </ul>
         </div>
         <div className="col-span-1">
-          <h4 className="font-mono text-[9px] uppercase tracking-[0.3em] text-muted-foreground mb-4">Agents</h4>
+          <h4 className="font-mono text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-4">Agents</h4>
           <ul className="space-y-2">
             <li className="font-mono text-xs text-foreground/80">MCP server</li>
             <li className="font-mono text-xs text-foreground/80">Claude / ChatGPT</li>
@@ -120,7 +120,7 @@ export function ColophonSection() {
           </ul>
         </div>
         <div className="col-span-1">
-          <h4 className="font-mono text-[9px] uppercase tracking-[0.3em] text-muted-foreground mb-4">Network</h4>
+          <h4 className="font-mono text-[11px] uppercase tracking-[0.3em] text-muted-foreground mb-4">Network</h4>
           <ul className="space-y-2">
             <li className="font-mono text-xs text-foreground/80">Solana devnet</li>
             <li className="font-mono text-xs text-foreground/80">Anchor programs</li>
@@ -133,10 +133,10 @@ export function ColophonSection() {
         ref={footerRef}
         className="mt-24 pt-8 border-t border-border/50 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
       >
-        <p className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+        <p className="font-mono text-[12px] text-muted-foreground uppercase tracking-widest">
           © 2026 Domino. Testnet software: no real money.
         </p>
-        <p className="font-mono text-[10px] text-muted-foreground">Prediction markets on chains of linked events.</p>
+        <p className="font-mono text-[12px] text-muted-foreground">Prediction markets on chains of linked events.</p>
       </div>
     </section>
   )

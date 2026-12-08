@@ -66,7 +66,7 @@ function blocks(src: string): Block[] {
 /** A small, safe markdown renderer for agent replies: no HTML is ever injected. */
 export function Markdown({ text }: { text: string }) {
   return (
-    <div className="space-y-3 font-mono text-[12px] leading-relaxed text-foreground/90">
+    <div className="space-y-3 font-mono text-[13px] leading-relaxed text-foreground/90">
       {blocks(text).map((b, i) => {
         const k = String(i)
         switch (b.kind) {

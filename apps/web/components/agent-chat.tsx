@@ -90,7 +90,7 @@ export function AgentChat({ compact = false, initial = [] }: { compact?: boolean
     <div className={cn("flex flex-col", compact ? "h-full" : "min-h-[60vh] border border-border bg-card/40")}>
       <div className={cn("flex-1 space-y-5 overflow-y-auto", compact ? "p-4" : "p-6")}>
         {messages.length === 0 && (
-          <p className="font-mono text-[11px] leading-relaxed text-muted-foreground">
+          <p className="font-mono text-[13px] leading-relaxed text-muted-foreground">
             Ask about any chain, or tell the agent what to do when something happens. It trades from its own key and the Solana program refuses anything past your limits.
           </p>
         )}
@@ -98,7 +98,7 @@ export function AgentChat({ compact = false, initial = [] }: { compact?: boolean
           <div key={i} className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}>
             <div className={cn("max-w-[44rem]", m.role === "user" && "border border-border/80 bg-secondary/60 px-4 py-3")}>
               {m.role === "assistant" && (
-                <div className="mb-2 flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.3em] text-accent">
+                <div className="mb-2 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.3em] text-accent">
                   <span className="h-3 w-1.5 origin-bottom-right rotate-[20deg] rounded-[1px] border border-accent" />
                   Agent
                 </div>
@@ -109,7 +109,7 @@ export function AgentChat({ compact = false, initial = [] }: { compact?: boolean
                     <span
                       key={j}
                       title={JSON.stringify(s.input)}
-                      className={cn("border px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider", s.ok ? "border-border text-muted-foreground" : "border-red-400/50 text-red-300")}
+                      className={cn("border px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider", s.ok ? "border-border text-muted-foreground" : "border-red-400/50 text-red-300")}
                     >
                       {s.ok ? "✓" : "✕"} {s.tool}
                     </span>
@@ -119,29 +119,29 @@ export function AgentChat({ compact = false, initial = [] }: { compact?: boolean
               {m.role === "assistant" ? (
                 <Markdown text={m.content} />
               ) : (
-                <p className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-foreground/90">{m.content}</p>
+                <p className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-foreground/90">{m.content}</p>
               )}
               {m.link && (
-                <Link href={m.link.href} className="mt-3 inline-block border border-accent px-3 py-1.5 font-mono text-[10px] uppercase tracking-widest text-accent hover:bg-accent hover:text-accent-foreground">
+                <Link href={m.link.href} className="mt-3 inline-block border border-accent px-3 py-1.5 font-mono text-[12px] uppercase tracking-widest text-accent hover:bg-accent hover:text-accent-foreground">
                   {m.link.label}
                 </Link>
               )}
             </div>
           </div>
         ))}
-        {busy && <div className="animate-pulse font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Agent is reading the chain…</div>}
+        {busy && <div className="animate-pulse font-mono text-[12px] uppercase tracking-widest text-muted-foreground">Agent is reading the chain…</div>}
         <div ref={end} />
       </div>
 
       <div className={cn("border-t border-border", compact ? "p-3" : "p-4")}>
         <div className="mb-3 flex flex-wrap gap-2">
           {SUGGESTIONS.slice(0, compact ? 2 : 4).map((s) => (
-            <button key={s} onClick={() => send(s)} className="border border-border/70 px-2.5 py-1 text-left font-mono text-[10px] text-muted-foreground hover:border-accent hover:text-accent">
+            <button key={s} onClick={() => send(s)} className="border border-border/70 px-2.5 py-1 text-left font-mono text-[12px] text-muted-foreground hover:border-accent hover:text-accent">
               {s}
             </button>
           ))}
         </div>
-        <label htmlFor={compact ? "agent-input-compact" : "agent-input"} className="mb-2 block font-mono text-[10px] uppercase tracking-[0.25em] text-foreground/80">
+        <label htmlFor={compact ? "agent-input-compact" : "agent-input"} className="mb-2 block font-mono text-[12px] uppercase tracking-[0.25em] text-foreground/80">
           Message the agent
         </label>
         <form
@@ -159,11 +159,11 @@ export function AgentChat({ compact = false, initial = [] }: { compact?: boolean
             autoComplete="off"
             onChange={(e) => setInput(e.target.value)}
             placeholder="Type a question or an instruction, then press Enter"
-            className="min-w-0 flex-1 bg-transparent px-3 py-3.5 font-mono text-[13px] text-foreground caret-accent placeholder:text-muted-foreground focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent px-3 py-3.5 font-mono text-[14px] text-foreground caret-accent placeholder:text-muted-foreground focus:outline-none"
           />
           <button
             disabled={busy || !input.trim()}
-            className="m-1.5 flex items-center gap-2 bg-accent px-5 py-2.5 font-mono text-[10px] uppercase tracking-widest text-accent-foreground disabled:cursor-not-allowed disabled:opacity-60"
+            className="m-1.5 flex items-center gap-2 bg-accent px-5 py-2.5 font-mono text-[12px] uppercase tracking-widest text-accent-foreground disabled:cursor-not-allowed disabled:opacity-60"
           >
             Send <span aria-hidden>↵</span>
           </button>

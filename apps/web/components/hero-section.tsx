@@ -41,7 +41,7 @@ export function HeroSection() {
 
       {/* Left vertical label */}
       <div className="absolute left-4 md:left-6 top-1/2 -translate-y-1/2">
-        <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground -rotate-90 origin-left block whitespace-nowrap">
+        <span className="font-mono text-[12px] uppercase tracking-[0.3em] text-muted-foreground -rotate-90 origin-left block whitespace-nowrap">
           DOMINO / SOLANA
         </span>
       </div>
@@ -86,7 +86,7 @@ export function HeroSection() {
 
         <div className="relative">
           <div className="absolute -inset-6 border border-border/50 pointer-events-none" aria-hidden="true" />
-          <span className="absolute -top-9 left-0 font-mono text-[10px] uppercase tracking-[0.3em] text-accent">
+          <span className="absolute -top-9 left-0 font-mono text-[12px] uppercase tracking-[0.3em] text-accent">
             Live chain / repricing
           </span>
           <FallingDominoes className="w-full h-auto" />
@@ -96,7 +96,7 @@ export function HeroSection() {
 
       {/* Floating info tag */}
       <div className="absolute bottom-8 right-8 hidden md:block md:bottom-12 md:right-12">
-        <div className="border border-border px-4 py-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+        <div className="border border-border px-4 py-2 font-mono text-[12px] uppercase tracking-widest text-muted-foreground">
           Devnet / USDC / Pyth settled
         </div>
       </div>

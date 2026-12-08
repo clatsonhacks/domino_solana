@@ -23,11 +23,11 @@ export function MiniChain({ events, className }: { events: ChainEvent[]; classNa
               <span className="absolute left-1/2 top-[22%] h-1 w-1 -translate-x-1/2 rounded-full bg-foreground/80" />
               <span className="absolute left-1/2 top-[72%] h-1 w-1 -translate-x-1/2 rounded-full bg-foreground/80" />
             </div>
-            <span className="max-w-[4.5rem] truncate font-mono text-[9px] uppercase tracking-wider text-muted-foreground" title={e.label}>
+            <span className="max-w-[4.5rem] truncate font-mono text-[11px] uppercase tracking-wider text-muted-foreground" title={e.label}>
               {e.label}
             </span>
           </div>
-          {i < events.length - 1 && <span className="mb-9 font-mono text-[10px] text-muted-foreground">→</span>}
+          {i < events.length - 1 && <span className="mb-9 font-mono text-[12px] text-muted-foreground">→</span>}
         </li>
       ))}
     </ol>

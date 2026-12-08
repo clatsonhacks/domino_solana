@@ -38,7 +38,7 @@ export function RedeemButton({ marketId, cancelled = false, className }: { marke
     <button
       onClick={run}
       disabled={busy}
-      className={cn("bg-accent px-4 py-2 font-mono text-[10px] uppercase tracking-widest text-accent-foreground disabled:opacity-60", className)}
+      className={cn("bg-accent px-4 py-2 font-mono text-[12px] uppercase tracking-widest text-accent-foreground disabled:opacity-60", className)}
     >
       {busy ? `${label}ing…` : !publicKey ? `Connect wallet to ${label.toLowerCase()}` : label}
     </button>

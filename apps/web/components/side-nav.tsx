@@ -54,7 +54,7 @@ export function SideNav() {
             />
             <span
               className={cn(
-                "absolute left-6 font-mono text-[10px] uppercase tracking-widest opacity-0 transition-all duration-200 group-hover:opacity-100 group-hover:left-8 whitespace-nowrap",
+                "absolute left-6 font-mono text-[12px] uppercase tracking-widest opacity-0 transition-all duration-200 group-hover:opacity-100 group-hover:left-8 whitespace-nowrap",
                 activeSection === id ? "text-accent" : "text-muted-foreground",
               )}
             >
