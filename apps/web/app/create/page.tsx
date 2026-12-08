@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
+import { useWallet } from "@solana/wallet-adapter-react"
 import { useMarketDetails, apiPost, ApiError } from "@/lib/api"
 import type { Category, MarketDetail } from "@/lib/types"
 import { ASSETS, detectSettlement, draftLocal, feedName, FEEDS, MAX_EVENTS, nextHour, NEWS_REASON, PYTH_REASON, type DraftResult, type MarketSpec } from "@/lib/draft"
@@ -177,13 +178,14 @@ function Create() {
     return out
   }, [events, markets])
 
+  const { publicKey: wallet } = useWallet()
   const ready = title.trim() && events.every((e) => e.label.trim() && e.rule.trim()) && Object.keys(problems).length === 0
 
   async function submit() {
     if (!ready) return
     setBusy(true)
     try {
-      await apiPost("/api/markets/propose", { ...toSpec(title, category, events), liquidity })
+      await apiPost("/api/markets/propose", { ...toSpec(title, category, events), liquidity, creator: wallet?.toBase58() })
       setProposed(title)
       setStep("done")
       toast.success("Market proposed. The AI forecasters price it first, then it opens.")
@@ -431,6 +433,9 @@ function Create() {
               <li>· The same event over the same window can only exist once; use another window to open a new market in its series.</li>
               <li>· The AI forecasters price it first, then it opens on Solana.</li>
             </ul>
+            <div className="border border-accent/40 bg-accent/5 p-3 font-mono text-[12px] leading-relaxed text-muted-foreground">
+              <span className="text-accent">You earn from it.</span> 40% of every trading fee goes to the market&apos;s owners: {wallet ? <>your wallet <span className="text-foreground">{wallet.toBase58().slice(0, 4)}…{wallet.toBase58().slice(-4)}</span></> : "the wallet you connect"} owns the chain (60% of that), and each event&apos;s first creator shares the rest. Claim it on your portfolio once it settles.
+            </div>
             <button
               onClick={submit}
               disabled={!ready || busy}

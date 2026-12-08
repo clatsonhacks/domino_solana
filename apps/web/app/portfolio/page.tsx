@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import { apiPost, useMarkets, usePolicy, usePositions } from "@/lib/api"
 import { RedeemButton } from "@/components/redeem-button"
 import { AGENT_KEY, explorerTx, signAndSend } from "@/lib/wallet-tx"
+import { WalletEarnings } from "@/components/earnings"
 import type { AgentPolicyView, Position } from "@/lib/types"
 import { PageShell, DemoBadge } from "@/components/page-shell"
 import { short } from "@/components/wallet-button"
@@ -68,6 +69,14 @@ export default function PortfolioPage() {
         <Positions pos={pos} />
         <PolicyCard pol={pol} preview={preview} />
       </div>
+
+      {!preview && (
+        <section className="mt-16">
+          <h2 className="mb-1 font-display text-3xl">Earnings</h2>
+          <p className="mb-4 font-mono text-[12px] text-muted-foreground">Your shares of market fees and maker results: as a chain or event owner, a backer, or the house.</p>
+          <WalletEarnings />
+        </section>
+      )}
     </PageShell>
   )
 }

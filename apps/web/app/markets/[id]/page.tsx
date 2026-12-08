@@ -16,6 +16,7 @@ import { Stats } from "@/components/market-stats"
 import { cn } from "@/lib/utils"
 import { fallbackImage, imageSrc } from "@/lib/market-image"
 import { RedeemButton } from "@/components/redeem-button"
+import { MarketEarnings } from "@/components/earnings"
 
 const CLUSTER = process.env.NEXT_PUBLIC_SOLANA_CLUSTER ?? "devnet"
 const explorer = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=${CLUSTER}`
@@ -102,6 +103,9 @@ function Market({ id }: { id: string }) {
           <Paths m={m} />
           <Forecasts m={m} />
           <Settlement m={m} />
+          <Section n="05" title="Who earns from this market" note="Fees and the maker's result, split by the Solana program">
+            <MarketEarnings marketId={m.id} />
+          </Section>
           <Activity m={m} />
         </div>
       </div>
@@ -379,7 +383,7 @@ function Settlement({ m }: { m: MarketDetail }) {
 
 function Activity({ m }: { m: MarketDetail }) {
   return (
-    <Section n="05" title="On-chain activity">
+    <Section n="06" title="On-chain activity">
       {m.activity.length === 0 ? (
         <p className="border border-dashed border-border p-5 font-mono text-[13px] text-muted-foreground">No trades yet. The first buy shows up here with its Solana transaction.</p>
       ) : (
