@@ -3,6 +3,8 @@ import type { Domino } from "./domino.js";
 import { agentSummaries, chainView, type ChainView } from "./readmodel.js";
 import type { DataStore } from "./store.js";
 import { createWebRoutes } from "./web.js";
+import { join as joinPath } from "node:path";
+import { MarketImages } from "./images.js";
 
 export interface ApiDeps {
   domino: Domino;
@@ -79,7 +81,8 @@ export function createApi(deps: ApiDeps) {
     lastSeq: v.timeline.at(-1)?.seq ?? 0,
   });
 
-  const web = deps.markets ? createWebRoutes({ markets: deps.markets, store: deps.store, agent: deps.agent, news: deps.news, view, log: deps.log }) : undefined;
+  const images = new MarketImages(joinPath(process.env.DOMINO_DATA_DIR ?? ".domino", "images"), deps.log);
+  const web = deps.markets ? createWebRoutes({ markets: deps.markets, store: deps.store, agent: deps.agent, news: deps.news, view, images, log: deps.log }) : undefined;
 
   const routes: [RegExp, (m: RegExpMatchArray, url: URL) => Promise<unknown>][] = [
     ...(web?.get ?? []),
@@ -160,6 +163,13 @@ export function createApi(deps: ApiDeps) {
     if (req.method !== "GET") return void res.writeHead(405).end();
 
     if (url.pathname === "/api/stream") return stream(res);
+    const img = /^\/api\/images\/([A-Za-z0-9_-]{3,80})\.jpg$/.exec(url.pathname);
+    if (img) {
+      const bytes = await images.read(img[1]!);
+      if (!bytes) return void res.writeHead(404, { "Cache-Control": "no-store" }).end();
+      res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=86400" });
+      return void res.end(bytes);
+    }
     if (url.pathname === "/actions.json") {
       res.writeHead(200, { "Content-Type": "application/json" });
       return void res.end(JSON.stringify({ rules: [{ pathPattern: "/api/actions/**", apiPath: "/api/actions/**" }] }));

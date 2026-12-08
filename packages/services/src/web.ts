@@ -19,6 +19,7 @@ import { getTransactionPaced, withBackoff } from "@domino/solana";
 import { PublicKey, type Connection, type ParsedTransactionWithMeta, type TransactionInstruction } from "@solana/web3.js";
 import type { AgentRuntime } from "./agent/runtime.js";
 import { categoryOf } from "./category.js";
+import type { MarketImages } from "./images.js";
 import type { MarketListing, MarketOps } from "./marketops.js";
 import type { NewsOracle } from "./newsoracle.js";
 import type { ChainView } from "./readmodel.js";
@@ -37,6 +38,7 @@ export interface WebDeps {
   agent?: AgentRuntime;
   news?: NewsOracle;
   view(chainId: string): Promise<ChainView>;
+  images?: MarketImages;
   log?: (m: string) => void;
 }
 
@@ -196,26 +198,6 @@ function settlementOf(node: ChainSpec["nodes"][number]) {
   return { kind: "news" as const, rule: node.label };
 }
 
-const STYLE: Record<string, string> = {
-  crypto: "abstract trading floor, glowing coin, candlestick chart",
-  economy: "central bank, gold bars, currency banknotes, financial district",
-  politics: "government capitol building, press briefing, flags",
-  sports: "stadium under floodlights, players mid-match, crowd",
-};
-/** A picture made for this market by an image model, from its events; the same market always gets the same picture. */
-export function imageOf(spec: { title: string }, labels: string[], category: string, id: string) {
-  const subject = [spec.title, ...labels]
-    .join(", ")
-    .replace(/\(hourly\)|[→>%≥≤·/]|->|\d+(\.\d+)?/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 220);
-  const prompt = `${subject}. ${STYLE[category] ?? STYLE.crypto}. Cinematic editorial photograph, dark moody light, orange accent, no text, no logos`;
-  let seed = 0;
-  for (const c of id) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
-  return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=960&height=540&seed=${seed % 1_000_000}&nologo=true`;
-}
-
 interface Item {
   id: string;
   entry: ChainEntry & { market?: { address?: string; b: number; feeBps: number } };
@@ -315,7 +297,7 @@ async function summaryOf(d: WebDeps, it: Item) {
     liquidity: v ? Number(v.b) / 1e6 : it.entry.market!.b,
     volume: Math.round(trades.filter((t) => t.side !== "open").reduce((a, t) => a + t.usdc, 0) * 100) / 100,
     traders: new Set(trades.filter((t) => t.side !== "open").map((t) => t.who)).size,
-    image: imageOf(spec, order.map((n) => n.label), category, it.entry.chainId),
+    image: d.images?.pathFor(it.entry.chainId, spec.title, order.map((n) => n.label), category),
     events: order.map((node, i) => ({
       id: node.id,
       label: node.label,
@@ -628,7 +610,7 @@ export function createWebRoutes(d: WebDeps) {
         const first = s.events[0]!;
         return {
           type: "action",
-          icon: s.image,
+          icon: s.image ? `${url.origin}${s.image}` : undefined,
           title: s.title,
           description: s.events.map((e) => `${e.label}: ${(e.probability * 100).toFixed(1)}%`).join(" · "),
           label: "Buy YES",
