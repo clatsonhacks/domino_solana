@@ -93,6 +93,11 @@ export const ChainNode = z.object({
   label: z.string(),
   /** Parent node id; null for the root. Chains are trees: one parent per node. */
   parent: z.string().nullable(),
+  /**
+   * Further parents, for an event that depends on several earlier ones (a chain that branches and joins again, 1-2-1).
+   * The link then reads "if every parent happened" vs "if not": the forecast keeps the same two numbers per link.
+   */
+  also: z.array(z.string()).optional(),
   /** Link type used for per-link-type report cards, e.g. "yield->dxy". */
   linkType: z.string(),
   source: NodeSource,
@@ -142,6 +147,14 @@ export const ChainSpec = z
           message: `node ${node.id}: window starts before parent ${parent.id} window ends`,
         });
       }
+      for (const id of node.also ?? []) {
+        const other = byId.get(id);
+        if (!other || id === node.id || id === node.parent) {
+          ctx.addIssue({ code: "custom", message: `node ${node.id}: bad extra parent ${id}` });
+        } else if (start < Date.parse(other.window.end)) {
+          ctx.addIssue({ code: "custom", message: `node ${node.id}: window starts before parent ${id} window ends` });
+        }
+      }
     }
     // Reject cycles.
     for (const node of spec.nodes) {
@@ -156,7 +169,37 @@ export const ChainSpec = z
         cur = byId.get(cur)?.parent ?? null;
       }
     }
+    // Extra parents must not lead back to the node either.
+    const reaches = (from: string, target: string, seen = new Set<string>()): boolean => {
+      if (from === target) return true;
+      if (seen.has(from)) return false;
+      seen.add(from);
+      const n = byId.get(from);
+      return !!n && parentsOf(n).some((p) => reaches(p, target, seen));
+    };
+    for (const node of spec.nodes) {
+      if ((node.also ?? []).some((p) => reaches(p, node.id))) ctx.addIssue({ code: "custom", message: `cycle through node ${node.id}` });
+    }
   });
+
+/** Every parent of a node: its parent, then any extra parents (empty for the root). */
+export function parentsOf(node: { parent: string | null; also?: string[] }): string[] {
+  return node.parent === null ? [] : [node.parent, ...(node.also ?? [])];
+}
+
+/**
+ * Whether a node's condition held: every parent happened. undefined while any parent is unknown.
+ * For a one-parent node this is just the parent's outcome.
+ */
+export function parentsHappened(node: { parent: string | null; also?: string[] }, outcome: (id: string) => boolean | undefined): boolean | undefined {
+  let all = true;
+  for (const p of parentsOf(node)) {
+    const o = outcome(p);
+    if (o === undefined) return undefined;
+    all &&= o;
+  }
+  return all;
+}
 
 export type NodeSource = z.infer<typeof NodeSource>;
 export type NewsPolicy = z.infer<typeof NewsPolicy>;
@@ -175,12 +218,23 @@ export function topoOrder(spec: ChainSpec): ChainNode[] {
     list.push(n);
     children.set(n.parent, list);
   }
+  // Breadth first from the root (for a tree this is the order markets have always used); a node with extra
+  // parents waits until all of them are placed.
   const out: ChainNode[] = [];
+  const placed = new Set<string>();
   const queue = [...(children.get(null) ?? [])];
+  const waiting: ChainNode[] = [];
+  const ready = (n: ChainNode) => (n.also ?? []).every((p) => placed.has(p));
   while (queue.length > 0) {
     const n = queue.shift()!;
+    if (!ready(n)) {
+      waiting.push(n);
+      continue;
+    }
     out.push(n);
+    placed.add(n.id);
     queue.push(...(children.get(n.id) ?? []));
+    for (let i = waiting.length - 1; i >= 0; i--) if (ready(waiting[i]!)) queue.push(...waiting.splice(i, 1));
   }
   return out;
 }

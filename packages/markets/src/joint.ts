@@ -1,4 +1,4 @@
-import { topoOrder, type ChainForecast, type ChainNode, type ChainSpec } from "@domino/core";
+import { parentsHappened, topoOrder, type ChainForecast, type ChainNode, type ChainSpec } from "@domino/core";
 
 export const WAD = 10n ** 18n;
 export const MAX_NODES = 6;
@@ -39,7 +39,8 @@ export function jointProbabilities(spec: ChainSpec, forecast: ChainForecast, opt
       } else {
         const link = forecast.links[node.id];
         if (!link) throw new Error(`forecast has no link for node ${node.id}`);
-        const parentHappened = ((s >> index.get(node.parent)!) & 1) === 1;
+        // every parent happened in this state (one parent for most chains; several where branches join)
+        const parentHappened = parentsHappened(node, (id) => ((s >> index.get(id)!) & 1) === 1)!;
         pYes = parentHappened ? link.pGivenParent : link.pGivenNotParent;
       }
       p *= happened ? pYes : 1 - pYes;

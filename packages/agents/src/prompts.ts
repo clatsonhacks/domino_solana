@@ -25,7 +25,7 @@ export function renderSpec(spec: ChainSpec): string {
   const lines = [`Chain ${spec.id}: ${spec.title}`, `Commit deadline: ${spec.commitDeadline}`, "Nodes (parents first):"];
   for (const n of topoOrder(spec)) {
     lines.push(
-      `- ${n.id} [${n.linkType}] "${n.label}"; parent: ${n.parent ?? "none (root)"}; window ${n.window.start} → ${n.window.end}; source: ${JSON.stringify(n.source)}`,
+      `- ${n.id} [${n.linkType}] "${n.label}"; parent: ${n.parent === null ? "none (root)" : n.also?.length ? `${[n.parent, ...n.also].join(" AND ")} (its link means: if ALL of these happened vs not)` : n.parent}; window ${n.window.start} → ${n.window.end}; source: ${JSON.stringify(n.source)}`,
     );
   }
   return lines.join("\n");

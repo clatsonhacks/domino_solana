@@ -1,5 +1,5 @@
 import type { ChainSpec } from "./spec.js";
-import { topoOrder } from "./spec.js";
+import { parentsHappened, topoOrder } from "./spec.js";
 import type { ChainForecast } from "./forecast.js";
 
 /** Realised outcome per node id: true = happened, false = did not. */
@@ -37,8 +37,8 @@ function conditionalP(spec: ChainSpec, forecast: ChainForecast, nodeId: string, 
   if (node.parent === null) return forecast.root.p;
   const link = forecast.links[nodeId];
   if (!link) throw new Error(`forecast has no link for ${nodeId}`);
-  const parentHappened = outcomes[node.parent];
-  if (parentHappened === undefined) throw new Error(`parent ${node.parent} of ${nodeId} is unresolved`);
+  const parentHappened = parentsHappened(node, (id) => outcomes[id]);
+  if (parentHappened === undefined) throw new Error(`a parent of ${nodeId} is unresolved`);
   return parentHappened ? link.pGivenParent : link.pGivenNotParent;
 }
 
@@ -53,7 +53,7 @@ export function scoreForecast(spec: ChainSpec, forecast: ChainForecast, outcomes
   for (const node of topoOrder(spec)) {
     const happened = outcomes[node.id];
     if (happened === undefined) continue;
-    if (node.parent !== null && outcomes[node.parent] === undefined) continue;
+    if (node.parent !== null && parentsHappened(node, (id) => outcomes[id]) === undefined) continue;
     const p = clamp(conditionalP(spec, forecast, node.id, outcomes));
     const prob = happened ? p : 1 - p;
     const link = node.parent === null ? null : forecast.links[node.id];
@@ -76,7 +76,7 @@ export function scoreForecast(spec: ChainSpec, forecast: ChainForecast, outcomes
 /** Score for an agent that committed but never revealed: worst possible on every resolved link. */
 export function scoreUnrevealed(spec: ChainSpec, agentId: string, outcomes: Outcomes): ChainScore {
   const links: LinkScore[] = topoOrder(spec)
-    .filter((n) => outcomes[n.id] !== undefined && (n.parent === null || outcomes[n.parent] !== undefined))
+    .filter((n) => outcomes[n.id] !== undefined && (n.parent === null || parentsHappened(n, (id) => outcomes[id]) !== undefined))
     .map((n) => ({
       nodeId: n.id,
       linkType: n.linkType,

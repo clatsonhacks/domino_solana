@@ -3,6 +3,7 @@ import {
   type ChainNode,
   type ChainSpec,
   type PricePoint,
+  parentsOf,
   realisedVol,
   resolvePythMove,
   topoOrder,
@@ -223,10 +224,12 @@ export function buildEvidence(spec: ChainSpec, inp: EvidenceInputs): EvidencePac
   const links: LinkEvidence[] = spec.nodes
     .filter((n): n is ChainNode & { parent: string } => n.parent !== null)
     .map((n) => {
-      const both = replays.filter((r) => n.id in r && n.parent in r);
-      const withParent = both.filter((r) => r[n.parent]);
-      const withoutParent = both.filter((r) => !r[n.parent]);
-      const link: LinkEvidence = { nodeId: n.id, parent: n.parent, linkType: n.linkType };
+      // the condition is "every parent happened" (one parent for most chains)
+      const ps = parentsOf(n);
+      const both = replays.filter((r) => n.id in r && ps.every((p) => p in r));
+      const withParent = both.filter((r) => ps.every((p) => r[p]));
+      const withoutParent = both.filter((r) => !ps.every((p) => r[p]));
+      const link: LinkEvidence = { nodeId: n.id, parent: ps.join(" and "), linkType: n.linkType };
       if (withParent.length > 0) link.pGivenParent = rate(withParent.filter((r) => r[n.id]).length, withParent.length);
       if (withoutParent.length > 0) link.pGivenNotParent = rate(withoutParent.filter((r) => r[n.id]).length, withoutParent.length);
       return link;

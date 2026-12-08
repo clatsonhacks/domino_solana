@@ -1,5 +1,5 @@
 import type { ChainSpec } from "./spec.js";
-import { topoOrder } from "./spec.js";
+import { parentsOf, topoOrder } from "./spec.js";
 import type { ChainForecast } from "./forecast.js";
 import type { Outcomes } from "./scoring.js";
 
@@ -27,8 +27,14 @@ export function currentProbabilities(
     }
     const link = forecast.links[node.id];
     if (!link) throw new Error(`forecast has no link for ${node.id}`);
-    const pp = p[node.parent];
-    if (pp === undefined) throw new Error(`parent ${node.parent} not computed before ${node.id}`);
+    // With several parents the condition is "all happened"; treated as independent here (an approximation; the
+    // market maker prices the exact joint).
+    let pp = 1;
+    for (const id of parentsOf(node)) {
+      const q = p[id];
+      if (q === undefined) throw new Error(`parent ${id} not computed before ${node.id}`);
+      pp *= q;
+    }
     p[node.id] = pp * link.pGivenParent + (1 - pp) * link.pGivenNotParent;
   }
   return p;
