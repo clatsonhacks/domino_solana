@@ -15,6 +15,7 @@ import { pct } from "@/components/mini-chain"
 import { Stats } from "@/components/market-stats"
 import { cn } from "@/lib/utils"
 import { fallbackImage, imageSrc } from "@/lib/market-image"
+import { RedeemButton } from "@/components/redeem-button"
 
 const CLUSTER = process.env.NEXT_PUBLIC_SOLANA_CLUSTER ?? "devnet"
 const explorer = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=${CLUSTER}`
@@ -95,7 +96,7 @@ function Market({ id }: { id: string }) {
           <ChainView m={m} selected={selected} onSelect={setSelected} />
         </div>
         <div className="h-fit xl:sticky xl:top-24 xl:col-start-2 xl:row-span-2 xl:row-start-1">
-          <Ticket m={m} selected={selected} onSelect={setSelected} demo={!!data?.demo} />
+          {m.status === "open" || data?.demo ? <Ticket m={m} selected={selected} onSelect={setSelected} demo={!!data?.demo} /> : <Closed m={m} />}
         </div>
         <div className="min-w-0 space-y-16">
           <Paths m={m} />
@@ -341,6 +342,40 @@ function Activity({ m }: { m: MarketDetail }) {
         </ul>
       )}
     </Section>
+  )
+}
+
+/** In place of the ticket when a market can't be traded: settled (redeem), cancelled (refund) or still waiting on forecasts. */
+function Closed({ m }: { m: MarketDetail }) {
+  const title = m.status === "settled" ? "Settled" : m.status === "cancelled" ? "Cancelled" : "Opening soon"
+  return (
+    <div className="border border-border bg-card/60 p-5 backdrop-blur-sm">
+      <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-accent">{title}</span>
+      {m.status === "awaiting" ? (
+        <p className="mt-3 font-mono text-[11px] leading-relaxed text-foreground/85">
+          The AI agents price every path first; trading opens on Solana as soon as they have. The odds shown are their forecast.
+        </p>
+      ) : (
+        <>
+          <ul className="mt-4 space-y-2">
+            {m.events.map((e) => (
+              <li key={e.id} className="flex items-baseline justify-between gap-3 font-mono text-[11px]">
+                <span className="text-foreground/90">{e.label}</span>
+                <span className={cn("shrink-0 uppercase tracking-widest", e.resolved === null ? "text-muted-foreground" : e.resolved ? "text-emerald-300" : "text-red-300")}>
+                  {e.resolved === null ? "void" : e.resolved ? "yes" : "no"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 font-mono text-[11px] leading-relaxed text-muted-foreground">
+            {m.status === "settled"
+              ? "Every share on the path that happened pays 1 USDC. If you hold any, collect them in one transaction."
+              : "No outcome was recorded in time, so every trader gets back what they paid."}
+          </p>
+          <RedeemButton marketId={m.id} cancelled={m.status === "cancelled"} className="mt-4 w-full py-3" />
+        </>
+      )}
+    </div>
   )
 }
 

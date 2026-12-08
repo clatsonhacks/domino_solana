@@ -6,7 +6,8 @@ import { useConnection, useWallet } from "@solana/wallet-adapter-react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useWalletModal } from "@solana/wallet-adapter-react-ui"
 import { toast } from "sonner"
-import { apiPost, usePolicy, usePositions } from "@/lib/api"
+import { apiPost, useMarkets, usePolicy, usePositions } from "@/lib/api"
+import { RedeemButton } from "@/components/redeem-button"
 import { AGENT_KEY, explorerTx, signAndSend } from "@/lib/wallet-tx"
 import type { AgentPolicyView, Position } from "@/lib/types"
 import { PageShell, DemoBadge } from "@/components/page-shell"
@@ -121,6 +122,15 @@ function Faucet({ owner }: { owner: string }) {
 }
 
 function Positions({ pos }: { pos: Position[] }) {
+  const { data: markets } = useMarkets()
+  const byId = new Map((markets?.data ?? []).map((m) => [m.id, m]))
+  /** "won" | "lost" once the market has settled, "refund" if it was cancelled, else undefined (still trading). */
+  const outcome = (p: Position) => {
+    const m = byId.get(p.marketId)
+    if (m?.status === "cancelled") return "refund"
+    if (m?.status !== "settled") return undefined
+    return Object.entries(p.event).every(([id, yes]) => m.events.find((e) => e.id === id)?.resolved === yes) ? "won" : "lost"
+  }
   if (!pos.length)
     return (
       <div className="border border-dashed border-border p-10 text-center font-mono text-xs text-muted-foreground">
@@ -168,9 +178,15 @@ function Positions({ pos }: { pos: Position[] }) {
                     {pnl.toFixed(2)}
                   </td>
                   <td className="py-4 pl-4 text-right">
-                    <button onClick={() => toast("Sell opens the trade ticket on the market page")} className="text-[9px] uppercase tracking-widest text-muted-foreground hover:text-accent">
-                      Sell
-                    </button>
+                    {outcome(p) === "won" || outcome(p) === "refund" ? (
+                      <RedeemButton marketId={p.marketId} cancelled={outcome(p) === "refund"} className="px-3 py-1.5 text-[9px]" />
+                    ) : outcome(p) === "lost" ? (
+                      <span className="text-[9px] uppercase tracking-widest text-red-300">Lost</span>
+                    ) : (
+                      <Link href={`/markets/${p.marketId}`} className="text-[9px] uppercase tracking-widest text-muted-foreground hover:text-accent">
+                        Sell →
+                      </Link>
+                    )}
                   </td>
                 </tr>
               )
