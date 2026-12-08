@@ -234,9 +234,12 @@ API key (shown once, keep it secret): ${apiKey}`);
     for (const h of [2, 3]) {
       const start = Math.ceil(Date.now() / 3_600_000) * 3_600_000 + (h - 1) * 3_600_000;
       const spec = hourlyCryptoChain(start, { follower: config.env.HOURLY_FOLLOWER ?? "ETH" });
-      if (await store.chain(spec.id)) continue;
+      const have = (await store.chain(spec.id)) as { market?: unknown } | undefined;
+      if (have && (have.market || !rt.markets)) continue;
       try {
-        await domino.registerChain(spec);
+        // each hourly chain also gets a market, opened once the agents have forecast it
+        if (rt.markets) await rt.markets.launch(spec, { b: Number(process.env.HOURLY_LIQUIDITY ?? 50) });
+        else await domino.registerChain(spec);
       } catch (e) {
         console.error(`hourly ${spec.id}: ${(e as Error).message}`);
       }
