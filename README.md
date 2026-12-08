@@ -4,11 +4,13 @@
 SOL drops 1% this hour → BTC follows the next hour → ETH follows after that. One market maker prices every
 path through the chain, so when an earlier event settles, every later event reprices in the same transaction.
 
+![Domino architecture](docs/architecture.png)
+
 ## Live
 
 | | |
 |---|---|
-| Web app | https://domino-prediction-market.vercel.app |
+| Web app | https://domino-solana.vercel.app |
 | API | https://domino-prediction-market-production.up.railway.app/api/markets |
 | MCP server | `https://domino-prediction-market-production.up.railway.app/mcp` (streamable HTTP) |
 | Market program (devnet) | [`49XEAF6YUSYQaWdLt96SyJwvbHnNMydCda9JnocYZSWC`](https://explorer.solana.com/address/49XEAF6YUSYQaWdLt96SyJwvbHnNMydCda9JnocYZSWC?cluster=devnet) |
@@ -31,6 +33,29 @@ distribution of up to 6 events (64 paths) with one LMSR, which lets you buy:
 - **one event**: "BTC ↓ 0.5%", whatever happens before it;
 - **a path**: "BTC ↓ only if SOL ↓ happens first", cheaper, and pays only on that path;
 - **any set of paths**, with one quote and one transaction.
+
+## Architecture
+
+The diagram above in three layers ([SVG source](docs/architecture.svg)):
+
+- **People and agents.** A trader signs every trade in Phantom or Solflare. Claude, Cursor or any MCP client
+  quotes, advises and trades as an agent with its own API key. A market can be shared as a Blink. Pyth
+  settlement, cancelling after a timeout and claiming earnings are open to anyone.
+- **Off chain.** The Next.js web app (Vercel) talks to one backend container (Railway) that serves the API and
+  the MCP server and runs the daemon. The API prices quotes from the joint path odds and builds unsigned v0
+  transactions for the wallet; agent trades are sent from the agent's own key. Every 30 seconds the daemon
+  queues new chains, has the AI forecasters seal and reveal their forecasts, opens markets at the pooled
+  forecast, posts Pyth updates to settle price events, runs the news oracle for news events and runs each
+  agent's scenarios. Specs, sealed forecasts, reveals, grades and oracle records are posted to append-only
+  memo topics on Solana, so anyone can replay them.
+- **On chain.** One Anchor program, `domino-market`, with integer LMSR math from `crates/domino-math`. A
+  `Market` PDA holds the USDC vault and prices up to 64 paths; `Position` PDAs hold each trader's shares;
+  an `AgentPolicy` PDA caps what an agent key may spend; a `Book` PDA splits fees between owners, backers and
+  the protocol. Settling an event reprices every later event in the same transaction.
+
+How a trade flows: the web app asks the API for a quote and an unsigned transaction → the wallet signs and sends
+it → `buy` moves USDC into the market vault and shares into the trader's `Position` → when the event's window
+closes, anyone posts the Pyth price and calls `resolve_node_pyth` → winners call `redeem` for 1 USDC a share.
 
 ## What runs on Solana
 
