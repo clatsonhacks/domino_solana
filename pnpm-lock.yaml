@@ -50,12 +50,18 @@ importers:
       '@solana/wallet-adapter-base':
         specifier: ^0.9.27
         version: 0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))
+      '@solana/wallet-adapter-phantom':
+        specifier: ^0.9.30
+        version: 0.9.30(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))
       '@solana/wallet-adapter-react':
         specifier: ^0.15.39
-        version: 0.15.40(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@4.0.1)(bufferutil@4.2.0)(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)
+        version: 0.15.40(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@5.0.0)(bufferutil@4.2.0)(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)
       '@solana/wallet-adapter-react-ui':
         specifier: ^0.9.39
-        version: 0.9.40(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@4.0.1)(bufferutil@4.2.0)(react-dom@19.3.1(react@19.3.1))(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)
+        version: 0.9.40(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@5.0.0)(bufferutil@4.2.0)(react-dom@19.3.1(react@19.3.1))(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)
+      '@solana/wallet-adapter-solflare':
+        specifier: ^0.6.34
+        version: 0.6.34(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))
       '@solana/web3.js':
         specifier: ^1.98.4
         version: 1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
@@ -1888,6 +1894,12 @@ packages:
     peerDependencies:
       '@solana/web3.js': ^1.99.0
 
+  '@solana/wallet-adapter-phantom@0.9.30':
+    resolution: {integrity: sha512-EZlliQ0EchqsGZ4P2xbP3Zn1/YuqSvi8mCueXhVIYRcu15xSGt/JhvYaIGXtVlyQBwCMoTaSyXdMJhtrMFSgRQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@solana/web3.js': ^1.99.0
+
   '@solana/wallet-adapter-react-ui@0.9.40':
     resolution: {integrity: sha512-NqwkYW+pvfKUhvO1bSff3oQ+QLl8Jv2A0QteLwoOkEvvvR576JuZJ8lB2u3cFTc3tmRCuqj780r6ItfqmE2tRA==}
     engines: {node: '>=20'}
@@ -1902,6 +1914,12 @@ packages:
     peerDependencies:
       '@solana/web3.js': ^1.99.0
       react: '*'
+
+  '@solana/wallet-adapter-solflare@0.6.34':
+    resolution: {integrity: sha512-tlbdn8ScgIqVswBDTihtIj8K5GLWtgmotWeu1GpAIfu4PtCq6DGnVYDAgP8V6XKX9x1rkm3DT52PddqaGxc8Nw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@solana/web3.js': ^1.99.0
 
   '@solana/wallet-standard-chains@1.1.2':
     resolution: {integrity: sha512-EZobEGclDBAFplpJC5F3d/s8Xnlqc5isNKuPrd5o9ZPZ7tWN84O0e68yIZ8MAOj9V7ieRadNiHtql7uIXCTyXg==}
@@ -1931,6 +1949,11 @@ packages:
 
   '@solana/web3.js@1.99.0':
     resolution: {integrity: sha512-QZYQ2T1z6xWisoyALPq25i/QZTsRlM02BABtAsfaQ1p8wX4SdTfxrKTRue/ZZqrhNVh5oL7T/DUFiTS9DRgxow==}
+
+  '@solflare-wallet/sdk@1.4.2':
+    resolution: {integrity: sha512-jrseNWipwl9xXZgrzwZF3hhL0eIVxuEtoZOSLmuPuef7FgHjstuTtNJAeT4icA7pzdDV4hZvu54pI2r2f7SmrQ==}
+    peerDependencies:
+      '@solana/web3.js': '*'
 
   '@stablelib/base64@1.0.1':
     resolution: {integrity: sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ==}
@@ -2212,6 +2235,9 @@ packages:
   base-x@3.0.11:
     resolution: {integrity: sha512-xz7wQ8xDhdyP7tQxwdteLYeFfS68tSMNCZ/Y37WJ4bhGfKPpqEIlmIyueQHqOyoPhE6xNUqjzRr8ra0eF9VRvA==}
 
+  base-x@4.0.1:
+    resolution: {integrity: sha512-uAZ8x6r6S3aUM9rbHGVOIsR15U/ZSc82b3ymnCPsT45Gk1DDvhDPdIgB5MrhirZWt+5K0EEPQH985kNqZgNPFw==}
+
   base64-js@1.5.1:
     resolution: {integrity: sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==}
 
@@ -2237,6 +2263,9 @@ packages:
 
   bs58@4.0.1:
     resolution: {integrity: sha512-Ok3Wdf5vOIlBrgCvTq96gBkJw+JUEzdBgyaza5HLtPm7yTHkjRy8+JzNyHF7BHa0bNWOQIp3m5YF0nnFcOIKLw==}
+
+  bs58@5.0.0:
+    resolution: {integrity: sha512-r+ihvQJvahgYT50JD05dyJNKlmmSlMoOGwn1lCcEzanPglg7TxYjioQUYehQ9mAR/+hOSd2jRc/Z2y5UxBymvQ==}
 
   bser@2.1.2:
     resolution: {integrity: sha512-V2o8YS2EhrKMO9AumnkK0ynynfFlsajpYupwq7S46H5mhcanwxDkNTw3K67wPIcKTH1ffkA4vhMOtAc7gRmPZw==}
@@ -3604,6 +3633,11 @@ packages:
 
   uuid@8.3.2:
     resolution: {integrity: sha512-+NYs2QeMWy+GWFOEm9xnn6HCDp0l7QBD7ml8zLUmJ+93Q5NF0NocErnwkTkXVFNiX3/fpC6afS8Dhb/gz7R7eg==}
+    deprecated: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+    hasBin: true
+
+  uuid@9.0.1:
+    resolution: {integrity: sha512-b+1eJOlsR9K8HJpow9Ok3fiWOWSIcIzXodvv0rQjVoOVNpWMpxf1wZNpt4y9h10odCNrqnYp1OBzRktckBe3sA==}
     deprecated: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
     hasBin: true
 
@@ -5426,9 +5460,9 @@ snapshots:
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
 
-  '@solana/wallet-adapter-base-ui@0.1.7(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@4.0.1)(bufferutil@4.2.0)(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)':
+  '@solana/wallet-adapter-base-ui@0.1.7(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@5.0.0)(bufferutil@4.2.0)(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)':
     dependencies:
-      '@solana/wallet-adapter-react': 0.15.40(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@4.0.1)(bufferutil@4.2.0)(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)
+      '@solana/wallet-adapter-react': 0.15.40(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@5.0.0)(bufferutil@4.2.0)(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)
       '@solana/web3.js': 1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
       react: 19.3.1
     transitivePeerDependencies:
@@ -5447,11 +5481,16 @@ snapshots:
       '@wallet-standard/features': 1.1.1
       eventemitter3: 5.0.4
 
-  '@solana/wallet-adapter-react-ui@0.9.40(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@4.0.1)(bufferutil@4.2.0)(react-dom@19.3.1(react@19.3.1))(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)':
+  '@solana/wallet-adapter-phantom@0.9.30(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))':
     dependencies:
       '@solana/wallet-adapter-base': 0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))
-      '@solana/wallet-adapter-base-ui': 0.1.7(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@4.0.1)(bufferutil@4.2.0)(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)
-      '@solana/wallet-adapter-react': 0.15.40(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@4.0.1)(bufferutil@4.2.0)(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)
+      '@solana/web3.js': 1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
+
+  '@solana/wallet-adapter-react-ui@0.9.40(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@5.0.0)(bufferutil@4.2.0)(react-dom@19.3.1(react@19.3.1))(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)':
+    dependencies:
+      '@solana/wallet-adapter-base': 0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))
+      '@solana/wallet-adapter-base-ui': 0.1.7(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@5.0.0)(bufferutil@4.2.0)(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)
+      '@solana/wallet-adapter-react': 0.15.40(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@5.0.0)(bufferutil@4.2.0)(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)
       '@solana/web3.js': 1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -5463,11 +5502,11 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@solana/wallet-adapter-react@0.15.40(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@4.0.1)(bufferutil@4.2.0)(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)':
+  '@solana/wallet-adapter-react@0.15.40(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@5.0.0)(bufferutil@4.2.0)(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)':
     dependencies:
       '@solana-mobile/wallet-adapter-mobile': 2.3.0(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bufferutil@4.2.0)(react-native@0.88.2(@babel/core@7.29.17)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(utf-8-validate@6.1.0))(typescript@5.9.3)(utf-8-validate@6.1.0)
       '@solana/wallet-adapter-base': 0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))
-      '@solana/wallet-standard-wallet-adapter-react': 1.1.8(@solana/wallet-adapter-base@0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)))(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@4.0.1)(react@19.3.1)(typescript@5.9.3)
+      '@solana/wallet-standard-wallet-adapter-react': 1.1.8(@solana/wallet-adapter-base@0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)))(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@5.0.0)(react@19.3.1)(typescript@5.9.3)
       '@solana/web3.js': 1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
       react: 19.3.1
     transitivePeerDependencies:
@@ -5477,6 +5516,12 @@ snapshots:
       - react-native
       - typescript
       - utf-8-validate
+
+  '@solana/wallet-adapter-solflare@0.6.34(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))':
+    dependencies:
+      '@solana/wallet-adapter-base': 0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))
+      '@solana/web3.js': 1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
+      '@solflare-wallet/sdk': 1.4.2(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))
 
   '@solana/wallet-standard-chains@1.1.2':
     dependencies:
@@ -5497,7 +5542,7 @@ snapshots:
       - fastestsmallesttextencoderdecoder
       - typescript
 
-  '@solana/wallet-standard-wallet-adapter-base@1.1.7(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@4.0.1)(typescript@5.9.3)':
+  '@solana/wallet-standard-wallet-adapter-base@1.1.7(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@5.0.0)(typescript@5.9.3)':
     dependencies:
       '@solana/wallet-adapter-base': 0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))
       '@solana/wallet-standard-chains': 1.1.2
@@ -5508,15 +5553,15 @@ snapshots:
       '@wallet-standard/base': 1.1.1
       '@wallet-standard/features': 1.1.1
       '@wallet-standard/wallet': 1.1.1
-      bs58: 4.0.1
+      bs58: 5.0.0
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
       - typescript
 
-  '@solana/wallet-standard-wallet-adapter-react@1.1.8(@solana/wallet-adapter-base@0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)))(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@4.0.1)(react@19.3.1)(typescript@5.9.3)':
+  '@solana/wallet-standard-wallet-adapter-react@1.1.8(@solana/wallet-adapter-base@0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)))(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@5.0.0)(react@19.3.1)(typescript@5.9.3)':
     dependencies:
       '@solana/wallet-adapter-base': 0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))
-      '@solana/wallet-standard-wallet-adapter-base': 1.1.7(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@4.0.1)(typescript@5.9.3)
+      '@solana/wallet-standard-wallet-adapter-base': 1.1.7(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))(bs58@5.0.0)(typescript@5.9.3)
       '@wallet-standard/app': 1.1.1
       '@wallet-standard/base': 1.1.1
       react: 19.3.1
@@ -5548,6 +5593,13 @@ snapshots:
       - encoding
       - typescript
       - utf-8-validate
+
+  '@solflare-wallet/sdk@1.4.2(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0))':
+    dependencies:
+      '@solana/web3.js': 1.99.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
+      bs58: 5.0.0
+      eventemitter3: 5.0.4
+      uuid: 9.0.1
 
   '@stablelib/base64@1.0.1': {}
 
@@ -5810,6 +5862,8 @@ snapshots:
     dependencies:
       safe-buffer: 5.2.1
 
+  base-x@4.0.1: {}
+
   base64-js@1.5.1: {}
 
   baseline-browser-mapping@2.11.42: {}
@@ -5847,6 +5901,10 @@ snapshots:
   bs58@4.0.1:
     dependencies:
       base-x: 3.0.11
+
+  bs58@5.0.0:
+    dependencies:
+      base-x: 4.0.1
 
   bser@2.1.2:
     dependencies:
@@ -7291,6 +7349,8 @@ snapshots:
   uuid@14.0.3: {}
 
   uuid@8.3.2: {}
+
+  uuid@9.0.1: {}
 
   vary@1.1.2: {}
 
