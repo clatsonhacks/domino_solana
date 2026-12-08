@@ -41,7 +41,7 @@ function Row({ group, n }: { group: MarketSummary[]; n: number }) {
       <Link href={`/markets/${m.id}`} className="relative block aspect-[16/9] overflow-hidden border border-border/60 md:aspect-[4/3]">
         {m.image ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={imageSrc(m.image)} alt="" loading="lazy" onError={fallbackImage(m.category)} className="h-full w-full object-cover opacity-80 grayscale-[30%] transition duration-500 group-hover:scale-105 group-hover:opacity-100" />
+          <img src={imageSrc(m.image)} alt="" loading="lazy" onError={fallbackImage(m.category, m.id)} className="h-full w-full object-cover opacity-80 grayscale-[30%] transition duration-500 group-hover:scale-105 group-hover:opacity-100" />
         ) : (
           <div className="h-full w-full bg-secondary" />
         )}

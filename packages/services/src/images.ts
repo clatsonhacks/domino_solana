@@ -93,7 +93,7 @@ export class MarketImages {
     const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=960&height=540&seed=${imageSeed(id)}&nologo=true`;
     try {
       const r = await fetch(url, { headers: this.key ? { Authorization: `Bearer ${this.key}` } : {}, signal: AbortSignal.timeout(120_000) });
-      if (r.status === 402 || r.status === 429) return 15_000;
+      if (r.status === 402 || r.status === 429) return 50_000;
       const type = r.headers.get("content-type") ?? "";
       if (!r.ok || !type.startsWith("image/")) {
         this.log?.(`image ${id}: ${r.status} ${type}`);

@@ -151,10 +151,10 @@ function SignalCard({ market, index }: { market: MarketSummary; index: number })
       )}
     >
       {/* Card with paper texture effect */}
-      <div className="relative bg-card border border-border/50 md:border-t md:border-l md:border-r-0 md:border-b-0 p-8">
+      <div className="relative overflow-hidden bg-card border border-border/50 md:border-t md:border-l md:border-r-0 md:border-b-0 p-8">
         {market.image && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={imageSrc(market.image)} alt="" loading="lazy" onError={fallbackImage(market.category)} className="-mx-8 -mt-8 mb-6 h-32 w-[calc(100%+4rem)] max-w-none object-cover opacity-70 grayscale-[30%] transition duration-500 group-hover:opacity-100" />
+          <img src={imageSrc(market.image)} alt="" loading="lazy" onError={fallbackImage(market.category, market.id)} className="-mx-8 -mt-8 mb-6 h-32 w-[calc(100%+4rem)] max-w-none object-cover opacity-70 grayscale-[30%] transition duration-500 group-hover:opacity-100" />
         )}
         {/* Top torn edge effect */}
         <div className="absolute -top-px left-0 right-0 h-px bg-gradient-to-r from-transparent via-border/40 to-transparent" />
