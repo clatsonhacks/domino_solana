@@ -23,6 +23,8 @@ interface Draft {
   /** "YYYY-MM-DDTHH:mm" in UTC (the value of a datetime-local input, read as UTC). */
   start: string
   end: string
+  /** Index of the earlier event this one depends on; unset = the one just before. */
+  after?: number
 }
 
 interface Msg {
@@ -63,14 +65,16 @@ const fromSpec = (spec: MarketSpec): Draft[] =>
     rule: e.settlement.rule,
     start: toInput(e.windowStart),
     end: toInput(e.windowEnd),
+    after: e.after,
   }))
 
 function toSpec(title: string, category: Category, events: Draft[]): MarketSpec {
   return {
     title,
     category,
-    events: events.map((e) => ({
+    events: events.map((e, i) => ({
       label: e.label,
+      after: i > 0 && e.after !== undefined && e.after < i ? e.after : undefined,
       windowStart: toIso(e.start),
       windowEnd: toIso(e.end),
       settlement: e.kind === "pyth" ? { kind: "pyth", feed: e.feed, rule: e.rule } : { kind: "news", rule: e.rule },
@@ -312,7 +316,7 @@ function Create() {
             <p className="font-mono text-[12px] leading-relaxed text-muted-foreground">
               {events.length === 1
                 ? "A single event: people bet on whether it happens. Add more to make a chain."
-                : `A chain of ${events.length} events: each one depends on the one before, so the odds move as earlier events settle.`}
+                : `A chain of ${events.length} events: each one depends on an earlier one (the one before, unless you pick another), so the odds move as earlier events settle. One event can drive several.`}
             </p>
   
             <ol className="space-y-3">
@@ -323,10 +327,34 @@ function Create() {
                     <div className="mb-3 flex items-center justify-between gap-2 font-mono text-[12px] uppercase tracking-widest">
                       <span className="text-accent">
                         Event {i + 1}
-                        {i > 0 && <span className="text-muted-foreground"> · depends on event {i}</span>}
+                        {i > 0 && (
+                          <span className="text-muted-foreground">
+                            {" · depends on "}
+                            <select
+                              value={e.after ?? i - 1}
+                              onChange={(x) => set(i, { after: Number(x.target.value) })}
+                              className="rounded border border-border bg-secondary/60 px-1.5 py-0.5 font-mono text-[12px] uppercase text-foreground outline-none focus:border-accent"
+                              title="One event can drive several: pick the earlier event this one follows"
+                            >
+                              {events.slice(0, i).map((p, j) => (
+                                <option key={j} value={j}>
+                                  Event {j + 1}
+                                  {p.label.trim() ? `: ${p.label.trim().slice(0, 28)}` : ""}
+                                </option>
+                              ))}
+                            </select>
+                          </span>
+                        )}
                       </span>
                       {events.length > 1 && (
-                        <button onClick={() => setEvents((es) => es.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-red-300">
+                        <button
+                          onClick={() =>
+                            setEvents((es) =>
+                              es
+                                .filter((_, j) => j !== i)
+                                .map((x) => (x.after === undefined || x.after < i ? x : { ...x, after: x.after === i ? undefined : x.after - 1 })),
+                            )
+                          } className="text-muted-foreground hover:text-red-300">
                           Remove
                         </button>
                       )}

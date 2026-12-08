@@ -3,6 +3,8 @@ export type Category = "crypto" | "economy" | "politics" | "sports"
 export interface ChainEvent {
   id: string
   label: string
+  /** Event this one depends on; null for the first. A chain can branch: one event may drive several. */
+  parent?: string | null
   /** Current probability, 0..1. */
   probability: number
   /** null = still open. */
@@ -13,8 +15,10 @@ export interface ChainEvent {
 }
 
 export interface Link {
-  /** Event this link points to (its parent is the previous event in the chain). */
+  /** Event this link points to. */
   to: string
+  /** Event it depends on (older API: the previous event). */
+  from?: string
   ifHappened: number
   ifNot: number
 }
@@ -106,4 +110,25 @@ export interface Headline {
   title: string
   /** Events this headline moves, with the oracle's read. */
   touches: { eventId: string; label: string; stance: "for" | "against" | "neutral" }[]
+}
+
+/** Parent index of each event (-1 for the first); without parent info, the previous event. */
+export const parentIndex = (events: ChainEvent[]) =>
+  events.map((e, i) => {
+    if (i === 0) return -1
+    const j = e.parent ? events.findIndex((x) => x.id === e.parent) : -1
+    return j >= 0 ? j : i - 1
+  })
+
+/** True when some event depends on an earlier one than the event just before it: the chain branches. */
+export const branches = (events: ChainEvent[]) => parentIndex(events).some((j, i) => i > 0 && j !== i - 1)
+
+/** Events grouped by depth (steps from the first event), for drawing a branching chain column by column. */
+export function columnsOf(events: ChainEvent[]): number[][] {
+  const par = parentIndex(events)
+  const depth: number[] = []
+  par.forEach((j, i) => (depth[i] = j < 0 ? 0 : depth[j] + 1))
+  const cols: number[][] = []
+  depth.forEach((d, i) => (cols[d] ??= []).push(i))
+  return cols
 }

@@ -8,7 +8,7 @@ import { useWalletModal } from "@solana/wallet-adapter-react-ui"
 import { VersionedTransaction } from "@solana/web3.js"
 import { toast } from "sonner"
 import { useMarket, useMarkets, apiPost, API_BASE } from "@/lib/api"
-import type { MarketDetail } from "@/lib/types"
+import { branches, columnsOf, parentIndex, type MarketDetail } from "@/lib/types"
 import { afterBuy, eventProbability, pathMask, quoteBuy } from "@/lib/lmsr"
 import { PageShell, DemoBadge } from "@/components/page-shell"
 import { pct } from "@/components/mini-chain"
@@ -143,17 +143,24 @@ function Tile({ e, active }: { e: MarketDetail["events"][number]; active: boolea
 function ChainView({ m, selected, onSelect }: { m: MarketDetail; selected: number; onSelect: (i: number) => void }) {
   const odds = (e: MarketDetail["events"][number]) => (e.resolved === null ? pct(e.probability) : e.resolved ? "YES" : "NO")
   const source = (e: MarketDetail["events"][number]) => `${e.settlement.kind === "pyth" ? "Pyth" : "News oracle"} · ${hhmm(e.windowStart)}–${hhmm(e.windowEnd)} UTC`
+  const par = parentIndex(m.events)
+  const tree = branches(m.events)
   return (
-    <Section n="01" title="The chain" note="Tap an event to trade it. Each one moves the odds of the next.">
+    <Section
+      n="01"
+      title={tree ? "The chain branches" : "The chain"}
+      note={tree ? "One event drives several. Tap an event to trade it; when it settles, every event that depends on it reprices." : "Tap an event to trade it. Each one moves the odds of the next."}
+    >
       {/* phones: vertical list */}
       <ol className="space-y-2 md:hidden">
         {m.events.map((e, i) => {
           const link = i > 0 ? m.links[i - 1] : null
+          const from = m.events[par[i]]
           return (
             <li key={e.id}>
               {link && (
                 <div className="ml-5 border-l border-accent/50 py-2 pl-4 font-mono text-[12px] text-muted-foreground">
-                  If {m.events[i - 1].label} happens: <span className="text-foreground">{pct(link.ifHappened)}</span> · if not: {pct(link.ifNot)}
+                  If {from?.label} happens: <span className="text-foreground">{pct(link.ifHappened)}</span> · if not: {pct(link.ifNot)}
                 </div>
               )}
               <button
@@ -172,8 +179,48 @@ function ChainView({ m, selected, onSelect }: { m: MarketDetail; selected: numbe
         })}
       </ol>
 
+      {/* desktop: a branching chain, column by column */}
+      {tree && (
+        <div className="hidden items-center gap-0 overflow-x-auto md:flex">
+          {columnsOf(m.events).map((col, d) => (
+            <div key={d} className="flex items-center">
+              {d > 0 && <span className="mx-1 font-mono text-2xl text-accent/70">→</span>}
+              <div className="flex flex-col gap-4">
+                {col.map((i) => {
+                  const e = m.events[i]
+                  const link = i > 0 ? m.links[i - 1] : null
+                  return (
+                    <div key={e.id} className="flex items-stretch">
+                      {link && (
+                        <div className="flex w-32 shrink-0 flex-col justify-center gap-1 px-2 text-center font-mono text-[12px] text-muted-foreground">
+                          <span className="truncate text-foreground/60" title={m.events[par[i]].label}>after {m.events[par[i]].label}</span>
+                          <span className="text-foreground/80">if yes → {pct(link.ifHappened)}</span>
+                          <span className="h-px w-full bg-gradient-to-r from-border via-accent/60 to-border" />
+                          <span>if not → {pct(link.ifNot)}</span>
+                        </div>
+                      )}
+                      <button
+                        onClick={() => onSelect(i)}
+                        className={cn(
+                          "flex w-44 shrink-0 flex-col items-center gap-2 border p-3 transition-colors",
+                          selected === i ? "border-accent bg-accent/[0.06]" : "border-border/60 hover:border-foreground/40",
+                        )}
+                      >
+                        <span className={cn("font-display text-3xl leading-none", e.resolved === null ? "text-accent" : "text-muted-foreground")}>{odds(e)}</span>
+                        <span className="text-center font-mono text-[13px] uppercase tracking-wider">{e.label}</span>
+                        <span className="text-center font-mono text-[11px] uppercase tracking-widest text-muted-foreground">{source(e)}</span>
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* desktop: horizontal chain */}
-      <div className="hidden items-stretch gap-y-8 md:flex md:flex-wrap">
+      <div className={cn("hidden items-stretch gap-y-8 md:flex-wrap", !tree && "md:flex")}>
         {m.events.map((e, i) => {
           const link = i > 0 ? m.links[i - 1] : null
           return (
@@ -248,7 +295,7 @@ function Forecasts({ m }: { m: MarketDetail }) {
               <th className="pb-3 font-normal">Agent</th>
               <th className="pb-3 font-normal">{m.events[0].label}</th>
               {m.links.map((l) => (
-                <th key={l.to} className="pb-3 font-normal">{label(l.to)} if previous happens</th>
+                <th key={l.to} className="pb-3 font-normal">{label(l.to)} if {l.from ? label(l.from) : "previous"} happens</th>
               ))}
               <th className="pb-3 text-right font-normal" title="Positive means it beat the baseline">Score</th>
             </tr>
@@ -285,7 +332,7 @@ function Forecasts({ m }: { m: MarketDetail }) {
               </div>
               {f.links.map((l) => (
                 <div key={l.to} className="flex justify-between gap-3">
-                  <dt className="text-muted-foreground">{label(l.to)} if previous happens</dt>
+                  <dt className="text-muted-foreground">{label(l.to)} if {m.links.find((x) => x.to === l.to)?.from ? label(m.links.find((x) => x.to === l.to)!.from!) : "previous"} happens</dt>
                   <dd>{pct(l.ifHappened)}</dd>
                 </div>
               ))}

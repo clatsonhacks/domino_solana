@@ -8,6 +8,8 @@ import type { Category } from "./types"
 export type Settlement = { kind: "pyth"; feed: string; rule: string } | { kind: "news"; rule: string }
 
 export interface SpecEvent {
+  /** Index of the earlier event this one depends on (default: the one just before). */
+  after?: number
   label: string
   /** ISO times, UTC. */
   windowStart: string
