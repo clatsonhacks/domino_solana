@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { apiPost, ApiError } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { agentKey } from "@/lib/wallet-tx"
+import { Markdown } from "@/components/markdown"
 
 interface Step {
   tool: string
@@ -115,7 +116,11 @@ export function AgentChat({ compact = false, initial = [] }: { compact?: boolean
                   ))}
                 </div>
               )}
-              <p className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-foreground/90">{m.content}</p>
+              {m.role === "assistant" ? (
+                <Markdown text={m.content} />
+              ) : (
+                <p className="whitespace-pre-wrap font-mono text-[12px] leading-relaxed text-foreground/90">{m.content}</p>
+              )}
               {m.link && (
                 <Link href={m.link.href} className="mt-3 inline-block border border-accent px-3 py-1.5 font-mono text-[10px] uppercase tracking-widest text-accent hover:bg-accent hover:text-accent-foreground">
                   {m.link.label}
