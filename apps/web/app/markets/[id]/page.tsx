@@ -487,7 +487,24 @@ function Ticket({ m, selected, onSelect, demo }: { m: MarketDetail; selected: nu
       const sig = await connection.sendRawTransaction(signed.serialize())
       toast.success("Order sent", { action: { label: "Explorer", onClick: () => window.open(explorer(sig), "_blank") } })
     } catch (e) {
-      toast.error((e as Error).message)
+      const msg = (e as Error).message
+      if (/insufficient funds|custom program error: 0x1\b/i.test(msg)) {
+        // The token transfer failed: the wallet holds less test USDC than this buy costs.
+        const owner = publicKey.toBase58()
+        toast.error(`Not enough test USDC for this buy (${(cost + fee).toFixed(2)} USDC needed).`, {
+          action: {
+            label: "Get 1,000 USDC",
+            onClick: () =>
+              void apiPost<{ usdc: number }>("/api/faucet", { owner })
+                .then((r) => toast.success(`${r.usdc} test USDC sent. Press buy again.`))
+                .catch((err) => toast.error((err as Error).message)),
+          },
+        })
+      } else if (/no record of a prior credit|AccountNotFound|InvalidAccountForFee/i.test(msg)) {
+        toast.error("This wallet has no devnet SOL for fees. Switch the wallet to devnet and get SOL at faucet.solana.com.")
+      } else {
+        toast.error(msg)
+      }
     } finally {
       setBusy(false)
     }
