@@ -93,12 +93,19 @@ export const usePolicy = (owner?: string) =>
     refetchInterval: 15_000,
   })
 
+export interface Upcoming {
+  at: string
+  label: string
+  kind: "pyth" | "news"
+  market: string
+}
+
 export const useOracle = () =>
-  useQuery<Sourced<{ records: OracleRecord[]; headlines: Headline[] }>>({
+  useQuery<Sourced<{ records: OracleRecord[]; upcoming?: Upcoming[]; headlines: Headline[] }>>({
     queryKey: ["oracle"],
     queryFn: ({ signal }) =>
       withDemo(
-        () => apiGet<{ records: OracleRecord[]; headlines: Headline[] }>("/api/oracle", signal),
+        () => apiGet<{ records: OracleRecord[]; upcoming?: Upcoming[]; headlines: Headline[] }>("/api/oracle", signal),
         () => ({ records: DEMO_ORACLE, headlines: DEMO_HEADLINES }),
       ),
     refetchInterval: 30_000,

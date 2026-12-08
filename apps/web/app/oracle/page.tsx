@@ -17,6 +17,8 @@ export default function OraclePage() {
   const { data } = useOracle()
   const records = data?.data.records ?? []
   const headlines = data?.data.headlines ?? []
+  const upcoming = data?.data.upcoming ?? []
+  const loading = !data
 
   return (
     <PageShell
@@ -44,6 +46,32 @@ export default function OraclePage() {
       <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_26rem]">
         <section>
           <h2 className="mb-4 font-display text-3xl">Settlements</h2>
+          {loading && <p className="animate-pulse font-mono text-[11px] text-muted-foreground">Reading verdicts…</p>}
+          {!loading && records.length === 0 && (
+            <div className="border border-dashed border-border p-5">
+              <p className="font-mono text-[12px] leading-relaxed text-foreground/85">
+                No event has settled yet. Verdicts appear here the moment an event&apos;s window closes.
+              </p>
+              {upcoming.length > 0 && (
+                <>
+                  <span className="mt-5 block font-mono text-[10px] uppercase tracking-[0.3em] text-accent">Next to settle</span>
+                  <ul className="mt-3 divide-y divide-border/40">
+                    {upcoming.map((u) => (
+                      <li key={u.market + u.label} className="flex flex-wrap items-baseline justify-between gap-2 py-2.5">
+                        <span className="text-sm text-foreground">
+                          {u.label}
+                          <span className="ml-2 font-mono text-[10px] text-muted-foreground">{u.market}</span>
+                        </span>
+                        <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                          {u.kind === "pyth" ? "Pyth" : "News oracle"} · {new Date(u.at).toUTCString().slice(5, 22)} UTC
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
           <ul className="space-y-3">
             {records.map((r) => (
               <li key={r.eventId + r.at} className="border border-border/60 p-5">
@@ -77,6 +105,10 @@ export default function OraclePage() {
 
         <aside>
           <h2 className="mb-4 font-display text-3xl">Listening</h2>
+          {loading && <p className="animate-pulse font-mono text-[11px] text-muted-foreground">Reading the wires…</p>}
+          {!loading && headlines.length === 0 && (
+            <p className="border border-dashed border-border p-4 font-mono text-[11px] text-muted-foreground">No headlines captured in the last poll. The next one is within 10 minutes.</p>
+          )}
           <ul className="divide-y divide-border/40 border-y border-border/40">
             {headlines.map((h) => (
               <li key={h.title} className="py-4">
