@@ -1,6 +1,10 @@
 import { PYTH_FEEDS, type ChainForecast, type ChainSpec } from "@domino/core";
 import {
   ataOf,
+  bookTotals,
+  type BookAccount,
+  type BookRole,
+  type MarketAccount,
   createAtaIdempotentIx,
   createPolicyIx,
   escrowPda,
@@ -435,6 +439,61 @@ async function positionsOf(d: WebDeps, owner: string) {
   return out;
 }
 
+// ------------------------------------------------------------------ earnings book
+
+const usd = (x: bigint) => Number(x) / 1e6;
+const firstWindow = (mk: MarketAccount) => Math.min(...mk.nodes.map((n) => n.windowStart));
+
+/** The market's earnings book as the market page shows it. */
+async function bookOf(d: WebDeps, id: string) {
+  const it = await find(d, id);
+  if (!it.listing) return null;
+  const e = await d.markets.client().earnings(it.listing.address);
+  if (!e) return null;
+  return bookView(e.market, e.book);
+}
+
+function bookView(mk: MarketAccount, book: BookAccount) {
+  const t = bookTotals(mk, book);
+  const untraded = mk.feesAccrued === 0n && mk.totalShares.every((x) => x === 0n);
+  return {
+    split: { owners: 40, liquidity: 40, protocol: 20 },
+    status: mk.status,
+    settled: t.settled,
+    feesSoFar: usd(t.fees),
+    pool: usd(t.pool),
+    owners: book.owners.map((o, i) => ({ wallet: o.owner.toBase58(), role: i === 0 ? "chain" : "event", pct: o.bps / 100, amount: usd(t.shares.owner(i)), claimed: o.claimed })),
+    house: { wallet: mk.creator.toBase58(), stake: usd(book.houseStake), amount: usd(t.shares.stake(book.houseStake)), claimed: book.houseClaimed },
+    backed: usd(book.backed),
+    protocol: { amount: usd(t.shares.protocol), claimed: book.protocolClaimed },
+    backing: { open: mk.status === "open" && Date.now() / 1000 < firstWindow(mk), closesAt: new Date(firstWindow(mk) * 1000).toISOString(), deepens: untraded },
+  };
+}
+
+/** Everything a wallet earns or can claim across books: as an owner, the house, a backer or the protocol. */
+async function earningsOf(d: WebDeps, wallet: string) {
+  const c = d.markets.client();
+  const [list, books, stakes, cfg] = await Promise.all([items(d), c.books(), c.stakes(wallet), c.config()]);
+  const byAddr = new Map(list.filter((it) => it.listing).map((it) => [it.listing!.address, it]));
+  const rows: { marketId: string; title: string; role: string; roleKey: BookRole; index: number; stake?: number; pct?: number; amount: number; status: string; claimable: boolean; claimed: boolean }[] = [];
+  for (const book of books) {
+    const it = byAddr.get(book.market.toBase58());
+    if (!it) continue;
+    const mk = await c.account(it.listing!.address);
+    const t = bookTotals(mk, book);
+    const add = (role: string, roleKey: BookRole, index: number, amount: bigint, claimed: boolean, extra: { stake?: number; pct?: number } = {}) =>
+      rows.push({ marketId: it.id, title: it.entry.spec.title, role, roleKey, index, ...extra, amount: usd(amount), status: mk.status, claimable: t.settled && !claimed && amount > 0n, claimed });
+    book.owners.forEach((o, i) => {
+      if (o.owner.toBase58() === wallet) add(i === 0 ? "Chain owner" : "Event owner", "owner", i, t.shares.owner(i), o.claimed, { pct: o.bps / 100 });
+    });
+    if (mk.creator.toBase58() === wallet) add("House stake", "house", 0, t.shares.stake(book.houseStake), book.houseClaimed, { stake: usd(book.houseStake) });
+    const st = stakes.find((x) => x.market.equals(book.market));
+    if (st) add("Backer", "backer", 0, t.shares.stake(st.stake), st.claimed, { stake: usd(st.stake) });
+    if (cfg?.feeRecipient.toBase58() === wallet) add("Protocol", "protocol", 0, t.shares.protocol, book.protocolClaimed);
+  }
+  return { wallet, total: rows.reduce((a, r) => a + r.amount, 0), claimable: rows.filter((r) => r.claimable).reduce((a, r) => a + r.amount, 0), rows };
+}
+
 async function policyOf(d: WebDeps, owner: string) {
   const acct = d.agent ? (await d.agent.accounts.list()).find((a) => a.owner === owner) : undefined;
   if (!acct) return null;
@@ -653,6 +712,8 @@ export function createWebRoutes(d: WebDeps) {
     [/^\/api\/markets$/, async () => Promise.all((await items(d)).map(async (it) => (({ _paths, _trades, ...s }) => s)(await summaryOf(d, it))))],
     [/^\/api\/markets\/([A-Za-z0-9_-]{3,80})$/, async (m) => detailOf(d, await find(d, m[1]!))],
     [/^\/api\/positions\/([1-9A-HJ-NP-Za-km-z]{32,44})$/, async (m) => positionsOf(d, m[1]!)],
+    [/^\/api\/earnings\/([1-9A-HJ-NP-Za-km-z]{32,44})$/, async (m) => earningsOf(d, m[1]!)],
+    [/^\/api\/book\/([A-Za-z0-9_-]{3,80})$/, async (m) => bookOf(d, m[1]!)],
     [/^\/api\/policy\/([1-9A-HJ-NP-Za-km-z]{32,44})$/, async (m) => policyOf(d, m[1]!)],
     [/^\/api\/balance\/([1-9A-HJ-NP-Za-km-z]{32,44})$/, async (m) => ({ usdc: Number(await d.markets.client().balance(new PublicKey(m[1]!))) / 1e6, mint: d.markets.deployment.mint })],
     [/^\/api\/oracle$/, async () => oracleFeed(d)],
@@ -687,7 +748,8 @@ export function createWebRoutes(d: WebDeps) {
       const dup = duplicateOf(spec, (await d.store.chains()) as { chainId: string; spec: ChainSpec }[]);
       if (dup) throw new HttpError(409, `this market already exists (${dup}): the same events over the same windows can only be listed once. Change a window to open another in its series.`);
       const liquidity = Math.min(Math.max(Number(body.liquidity ?? 10), 5), 500);
-      const e = await d.markets.launch(spec, { b: liquidity });
+      const proposer = typeof body.creator === "string" && base58.test(body.creator) ? body.creator : undefined;
+      const e = await d.markets.launch(spec, { b: liquidity, proposer });
       d.log?.(`[${e.chainId}] proposed from the web (${spec.nodes.length} event(s))`);
       return { chainId: e.chainId, topic: e.topicId, id: e.chainId };
     }
@@ -699,6 +761,21 @@ export function createWebRoutes(d: WebDeps) {
       const owner = pk(body.owner, "owner");
       const c = d.markets.client();
       return { tx: it.listing.view.status === "cancelled" ? await c.refundTx(owner, it.listing.address) : await c.redeemTx(owner, it.listing.address) };
+    }
+    if (path === "/api/tx/back") {
+      const it = await find(d, String(body.market));
+      if (!it.listing) throw bad("this market has not opened yet");
+      const amount = Number(body.amount);
+      if (!(amount >= 1 && amount <= 10_000)) throw bad("back with 1 to 10,000 USDC");
+      return { tx: await d.markets.client().backTx(pk(body.owner, "owner"), it.listing.address, toUnits(amount)) };
+    }
+    if (path === "/api/tx/claim-share") {
+      const it = await find(d, String(body.market));
+      if (!it.listing) throw bad("this market never opened");
+      const role = String(body.role) as BookRole;
+      if (!["owner", "house", "backer", "protocol"].includes(role)) throw bad("role is owner, house, backer or protocol");
+      const owner = pk(body.owner, "owner");
+      return { tx: await d.markets.client().claimBookTx(owner, it.listing.address, owner, role, Number(body.index ?? 0)) };
     }
     const pol = /^\/api\/tx\/policy\/(create|update|deposit|withdraw)$/.exec(path);
     if (pol) return policyTx(d, pol[1]!, body);

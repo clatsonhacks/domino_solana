@@ -30,6 +30,46 @@ export interface MarketRequest {
   openedFrom?: "consensus" | "baseline";
   /** Markets this chain had before a reopen (cancelled; their traders get their spend back). */
   previous?: string[];
+  /** Wallet that proposed the chain (base58); it owns the chain in the earnings book. */
+  proposer?: string;
+  /** The market's earnings book is open on chain. */
+  book?: boolean;
+}
+
+/** The chain's proposer earns this part of the owners' fee share; the rest goes to the events' original owners. */
+export const CHAIN_OWNER_BPS = 6_000;
+
+const eventKey = (n: ChainSpec["nodes"][number]) => JSON.stringify({ s: n.source, w: n.window });
+
+/**
+ * Who owns a chain for its earnings book: the proposer takes 60%, and the other 40% is split over
+ * its events, each going to whoever first listed a market with that same event (same rule and
+ * window). Events nobody listed before belong to the proposer. Wallets are merged; at most 6.
+ */
+export function bookOwners(entry: { chainId: string; spec: ChainSpec; market?: MarketRequest }, all: { chainId: string; spec: ChainSpec; market?: MarketRequest }[], operator: string) {
+  const me = entry.market?.proposer ?? operator;
+  const firstOwner = new Map<string, { at: number; owner: string }>();
+  for (const c of all) {
+    if (c.chainId === entry.chainId || !c.market) continue;
+    const at = Date.parse(c.market.requestedAt);
+    for (const n of c.spec.nodes) {
+      const k = eventKey(n);
+      const prev = firstOwner.get(k);
+      if (!prev || at < prev.at) firstOwner.set(k, { at, owner: c.market.proposer ?? operator });
+    }
+  }
+  const bps = new Map<string, number>([[me, CHAIN_OWNER_BPS]]);
+  const nodes = entry.spec.nodes;
+  const each = Math.floor((10_000 - CHAIN_OWNER_BPS) / nodes.length);
+  for (const n of nodes) {
+    const o = firstOwner.get(eventKey(n))?.owner ?? me;
+    bps.set(o, (bps.get(o) ?? 0) + each);
+  }
+  bps.set(me, bps.get(me)! + 10_000 - [...bps.values()].reduce((a, b) => a + b, 0));
+  const rows = [...bps.entries()].map(([owner, b]) => ({ owner, bps: b }));
+  rows.sort((a, b) => (a.owner === me ? -1 : b.owner === me ? 1 : b.bps - a.bps));
+  while (rows.length > 6) rows[0]!.bps += rows.pop()!.bps;
+  return rows;
 }
 
 export interface MarketListing {
@@ -50,7 +90,7 @@ export interface MarketOps {
   /** Propose the chain behind a target event. */
   draft(target: TargetEvent): Promise<ChainDraft>;
   /** Register the chain on its topic and request a market; the daemon creates it after the agents forecast. */
-  launch(spec: unknown, opts?: { b?: number; network?: MarketsNetwork; feeBps?: number }): Promise<ChainEntry & { market?: MarketRequest }>;
+  launch(spec: unknown, opts?: { b?: number; network?: MarketsNetwork; feeBps?: number; proposer?: string }): Promise<ChainEntry & { market?: MarketRequest }>;
   list(): Promise<MarketListing[]>;
   /** Client for reads and for building unsigned wallet transactions. */
   client(): MarketsClient;
@@ -106,6 +146,23 @@ export async function createMarketOps(deps: {
       for (const entry of (await deps.store.chains()) as (ChainEntry & { market?: MarketRequest })[]) {
         const req = entry.market;
         if (!req) continue;
+        if (req.address && !req.book) {
+          // markets opened before earnings books existed get theirs here (the operator created them)
+          try {
+            const mk = await reader.account(req.address);
+            if ((await reader.book(req.address)) || mk.status !== "open") req.book = true;
+            else if (mk.creator.equals(creator.publicKey)) {
+              const all = (await deps.store.chains()) as (ChainEntry & { market?: MarketRequest })[];
+              const owners = bookOwners(entry, all, creator.publicKey.toBase58()).map((o) => ({ owner: new PublicKey(o.owner), bps: o.bps }));
+              const sig = await writer.openBook(req.address, owners);
+              req.book = true;
+              log(`[${entry.chainId}] earnings book opened (${owners.length} owner(s)) ${sig}`);
+            } else req.book = true;
+            await deps.store.updateChain(entry);
+          } catch (e) {
+            log(`[${entry.chainId}] earnings book: ${(e as Error).message.split("\n")[0]}`);
+          }
+        }
         if (req.address) {
           // MARKETS_REOPEN=chainId,...: a market that opened from the baseline before the agents
           // finished is cancelled (traders are refunded) and reopened from their consensus.
@@ -134,8 +191,11 @@ export async function createMarketOps(deps: {
         const forecast = round?.consensus ?? round?.baseline;
         if (!forecast) continue; // the agents have not forecast yet
         try {
-          const r = await writer.create({ spec: entry.spec, forecast, b: toUnits(req.b), feeBps: req.feeBps });
+          const all = (await deps.store.chains()) as (ChainEntry & { market?: MarketRequest })[];
+          const owners = bookOwners(entry, all, creator.publicKey.toBase58()).map((o) => ({ owner: new PublicKey(o.owner), bps: o.bps }));
+          const r = await writer.create({ spec: entry.spec, forecast, b: toUnits(req.b), feeBps: req.feeBps, owners });
           req.address = r.market;
+          req.book = true;
           req.createdAt = new Date().toISOString();
           req.openedFrom = round?.consensus ? "consensus" : "baseline";
           delete req.lastError;
@@ -162,7 +222,7 @@ export async function createMarketOps(deps: {
       const entry = (await deps.store.chain(spec.id)) ?? (await deps.domino.registerChain(spec));
       const withMarket = entry as ChainEntry & { market?: MarketRequest };
       if (!withMarket.market) {
-        withMarket.market = { network, b: opts.b ?? 10, feeBps: opts.feeBps ?? 100, requestedAt: new Date().toISOString() };
+        withMarket.market = { network, b: opts.b ?? 10, feeBps: opts.feeBps ?? 100, requestedAt: new Date().toISOString(), ...(opts.proposer ? { proposer: opts.proposer } : {}) };
         await deps.store.updateChain(withMarket);
       }
       return withMarket;
