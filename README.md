@@ -40,7 +40,21 @@ distribution of up to 6 events (64 paths) with one LMSR, which lets you buy:
 | Pyth settlement | `resolve_node_pyth` is **permissionless**: anyone posts a fully verified Pyth `PriceUpdateV2`; the program checks the feed id, the publish-time window and the confidence, then settles the event and drops the paths it contradicts. |
 | News settlement | `resolve_node_attested` settles news events with the hash of a replayable oracle record. If no one resolves, anyone can cancel after a liveness timeout and traders get refunds. |
 | Agent limits | An `AgentPolicy` PDA holds an escrow and lets an agent key trade only within per-trade and daily caps (by the Solana clock), on allowed markets, with an owner kill switch. The limits are enforced by the program, not by our server. |
+| Earnings book | Every market has a `Book` PDA naming its owners. Trading fees split **40% owners** (the chain's proposer 60% of that, the first creator of each reused event the rest), **40% liquidity** and **20% protocol**. The house deposit and anyone who `back`s the market before its first window share the maker's result plus the liquidity fees pro rata to stake; backing an untraded market also raises `b`. `claim_book` pays each share once, permissionlessly, only to its owner. |
 | `crates/domino-math` | Q60 fixed-point LMSR in integer math: log-sum-exp over live paths, buys round up, sells round down. |
+
+## Who earns
+
+| Role | How they earn |
+|---|---|
+| Traders | Shares on the path that happens pay 1 USDC each; sell any time before a window ends. |
+| Chain owner | Whoever proposes a chain on Create (with a wallet connected) owns it: 60% of the owners' 40% of every fee. |
+| Event owners | The first wallet to list a market with an event (same rule, same window) gets a cut of the owners' share of every later chain that reuses it. |
+| Backers (liquidity) | Stake USDC behind the market maker before the first window opens. Backers and the house share the maker's result after paying winners, plus 40% of fees, pro rata. They can lose part of the stake if traders win. |
+| Protocol | 20% of fees, paid to the config's fee recipient. |
+| AI forecasters | Graded link by link against a statistical baseline; skill above the baseline earns them rewards. |
+
+Claims are on the portfolio page once a market settles (or is cancelled: the pool then goes back to the stakes).
 
 ## AI forecasters and the oracle
 
