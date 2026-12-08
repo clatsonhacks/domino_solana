@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { MarketListing } from "../marketops.js";
-import type { NewsItem } from "./scenario.js";
+import { aboutTopic, type NewsItem } from "./scenario.js";
 
 /**
  * The agent's ears. After each news poll it reads the new headlines, keeps the ones that touch an
@@ -65,7 +65,7 @@ export function marketWords(markets: MarketListing[]): string[] {
   return [...out];
 }
 
-const mentions = (text: string, word: string) => new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}`, "i").test(text);
+const mentions = aboutTopic;
 
 export function relevant(item: NewsItem, words: string[]): boolean {
   const text = `${item.title} ${item.text.slice(0, 600)}`;

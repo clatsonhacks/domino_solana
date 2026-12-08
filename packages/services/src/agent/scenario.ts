@@ -53,6 +53,18 @@ export function mentions(text: string, word: string): boolean {
   return new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`, "i").test(text);
 }
 
+/**
+ * True when `text` is about `word` (a topic word like "sol" or "crypto"). Short words (4 letters or fewer) must stand
+ * alone, plurals allowed, so "sol" does not match "soldiers" nor "eur" "Europe"; longer ones also match as a prefix,
+ * so "crypto" still matches "cryptocurrency".
+ */
+export function aboutTopic(text: string, word: string): boolean {
+  const w = word.trim();
+  if (!w) return false;
+  const esc = w.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&").replace(/\s+/g, "\\s+");
+  return new RegExp(w.length <= 4 ? `\\b${esc}(?:e?s)?\\b` : `\\b${esc}`, "i").test(text);
+}
+
 export function checkConditions(
   when: Condition[],
   market: ScenarioMarket,

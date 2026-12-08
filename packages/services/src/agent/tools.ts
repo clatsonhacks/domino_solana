@@ -6,7 +6,7 @@ import { PublicKey } from "@solana/web3.js";
 import { explorerUrl } from "../marketops.js";
 import { applyPolicy, checkLaunch, checkTrade, fmt, recordSpend, type AccountStore, type AgentAccount, type Rule } from "./accounts.js";
 import type { MarketListing, MarketOps } from "../marketops.js";
-import type { Condition, NewsItem } from "./scenario.js";
+import { aboutTopic, type Condition, type NewsItem } from "./scenario.js";
 import { FEED_TOPICS, type Insight } from "./watcher.js";
 import type { DataStore } from "../store.js";
 import type { TradingPort } from "./trading.js";
@@ -141,7 +141,8 @@ export const TOOLS: Tool[] = [
     input: z.object({}),
     write: false,
     async run(ctx) {
-      return (await ctx.ops.list()).map(summarize);
+      // Markets from chains this operator does not run (old test deploys) have no events to show: leave them out.
+      return (await ctx.ops.list()).filter((m) => m.chain).map(summarize);
     },
   },
   {
@@ -209,7 +210,7 @@ export const TOOLS: Tool[] = [
       const q = i.asset.toLowerCase().trim();
       const feed = FEED_TOPICS.find((t) => t.topic.toLowerCase() === q || t.words.some((w) => w.trim() === q));
       const words = [...new Set([q, ...(feed?.words.map((w) => w.trim()) ?? [])])];
-      const hit = (text: string) => words.some((w) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}`, "i").test(text));
+      const hit = (text: string) => words.some((w) => aboutTopic(text, w));
       const markets = (await ctx.ops.list()).filter((m) => m.view.status === "open" && m.chain);
       const found = [];
       for (const m of markets) {
@@ -264,7 +265,14 @@ export const TOOLS: Tool[] = [
           costOf3Shares: q3 ? `${fmt(q3.total)} USDC` : null,
         });
       }
-      const news = ctx.news ? (await ctx.news()).filter((n) => hit(`${n.title} ${n.text.slice(0, 400)}`)).sort((a, b) => b.firstSeenAt.localeCompare(a.firstSeenAt)).slice(0, 5) : [];
+      const seenTitles = new Set<string>();
+      const news = ctx.news
+        ? (await ctx.news())
+            .filter((n) => hit(`${n.title} ${n.text.slice(0, 400)}`))
+            .sort((a, b) => b.firstSeenAt.localeCompare(a.firstSeenAt))
+            .filter((n) => !seenTitles.has(n.title) && !!seenTitles.add(n.title)) // the same story from several polls
+            .slice(0, 5)
+        : [];
       const heard = ctx.insights ? (await ctx.insights()).filter((x) => hit(`${x.headline} ${x.take} ${x.topic ?? ""}`)).slice(0, 3) : [];
       return {
         asset: i.asset,
