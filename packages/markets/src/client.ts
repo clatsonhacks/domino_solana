@@ -261,6 +261,17 @@ export class MarketsClient {
       probsPpb,
       nodes: nodeRules(args.spec),
     });
+    // The deposit is the maker's worst case, b * ln(1 / rarest path). On the test mint the operator is the mint
+    // authority, so it tops itself up first; on any other mint this step fails and the deposit must be there already.
+    const need = lossBoundOf(probsPpb.map((p) => BigInt(p)), args.b) + UNIT;
+    const have = await this.balance(signer.publicKey);
+    if (have < need) {
+      try {
+        await this.mintTo(signer.publicKey, need - have + 100n * UNIT);
+      } catch {
+        /* not the mint authority: create below reports the shortfall */
+      }
+    }
     const sig = await this.send([createAtaIdempotentIx(signer.publicKey, signer.publicKey, this.mint), ix], [], 1_000_000);
     return { market: market.toBase58(), sig, openingProbs };
   }
