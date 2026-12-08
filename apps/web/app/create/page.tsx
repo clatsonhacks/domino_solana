@@ -293,7 +293,7 @@ function Create() {
                     <div className="min-w-0">
                       <span className={label}>Settled by (detected)</span>
                       <div className="truncate border border-border px-3 py-2 font-mono text-xs text-accent">
-                        {!e.label.trim() ? <span className="text-muted-foreground/60">Write what happens first</span> : e.kind === "pyth" ? `Pyth price feed · ${feedName(e.feed)}` : "News oracle"}
+                        {!e.label.trim() ? <span className="text-muted-foreground">Write what happens first</span> : e.kind === "pyth" ? `Pyth price feed · ${feedName(e.feed)}` : "News oracle"}
                       </div>
                     </div>
                     <div className="min-w-0 md:col-span-2">

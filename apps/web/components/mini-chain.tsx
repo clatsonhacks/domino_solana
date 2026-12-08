@@ -27,7 +27,7 @@ export function MiniChain({ events, className }: { events: ChainEvent[]; classNa
               {e.label}
             </span>
           </div>
-          {i < events.length - 1 && <span className="mb-9 font-mono text-[10px] text-muted-foreground/60">→</span>}
+          {i < events.length - 1 && <span className="mb-9 font-mono text-[10px] text-muted-foreground">→</span>}
         </li>
       ))}
     </ol>

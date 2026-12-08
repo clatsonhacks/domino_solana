@@ -164,7 +164,7 @@ function SignalCard({ market, index }: { market: MarketSummary; index: number })
           <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground">
             No. {String(index + 1).padStart(2, "0")}
           </span>
-          <span className="font-mono text-[10px] uppercase text-muted-foreground/60">{market.category}</span>
+          <span className="font-mono text-[10px] uppercase text-muted-foreground">{market.category}</span>
         </div>
 
         {/* Title */}

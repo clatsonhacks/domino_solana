@@ -304,13 +304,13 @@ function Settlement({ m }: { m: MarketDetail }) {
           <li key={e.id} className="border border-border/50 p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2 font-mono text-[10px] uppercase tracking-widest">
               <span className="text-muted-foreground">Event {i + 1} · {hhmm(e.windowStart)}–{hhmm(e.windowEnd)} UTC</span>
-              <span className={e.settlement.kind === "pyth" ? "text-accent" : "text-foreground/70"}>
+              <span className={e.settlement.kind === "pyth" ? "text-accent" : "text-foreground/85"}>
                 {e.settlement.kind === "pyth" ? `Pyth · ${e.settlement.feed}` : "News oracle"}
               </span>
             </div>
             <div className="mt-2 font-display text-2xl">{e.label}</div>
             <p className="mt-2 font-mono text-[11px] leading-relaxed text-muted-foreground">{e.settlement.rule}</p>
-            <p className="mt-3 font-mono text-[9px] uppercase tracking-widest text-muted-foreground/70">
+            <p className="mt-3 font-mono text-[9px] uppercase tracking-widest text-muted-foreground">
               {e.settlement.kind === "pyth" ? "Anyone can post the price; the program checks it" : "The resolver posts a record anyone can replay"}
             </p>
           </li>
