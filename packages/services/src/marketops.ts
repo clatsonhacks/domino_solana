@@ -39,7 +39,7 @@ export interface MarketListing {
   address: string;
   url: string;
   view: MarketView;
-  chain?: { chainId: string; title: string; topicId: string; category?: Category; nodes: { id: string; label: string }[] };
+  chain?: { chainId: string; title: string; topicId: string; category?: Category; nodes: { id: string; label: string; parent?: string | null }[] };
 }
 
 export interface MarketOps {
@@ -198,7 +198,7 @@ export async function createMarketOps(deps: {
           url: explorerUrl("address", view.address),
           view,
           chain: entry
-            ? { chainId: entry.chainId, title: entry.spec.title, topicId: entry.topicId, category: categoryOf(entry.spec), nodes: nodeOrder(entry.spec).map((n) => ({ id: n.id, label: n.label })) }
+            ? { chainId: entry.chainId, title: entry.spec.title, topicId: entry.topicId, category: categoryOf(entry.spec), nodes: nodeOrder(entry.spec).map((n) => ({ id: n.id, label: n.label, parent: n.parent })) }
             : undefined,
         });
       } catch (e) {

@@ -107,6 +107,8 @@ function summarize(m: MarketListing) {
     events: (m.chain?.nodes ?? []).map((n, i) => ({
       id: n.id,
       label: n.label,
+      /** The event this one depends on (null for the first). One event can drive several. */
+      dependsOn: n.parent ?? (i === 0 ? null : m.chain!.nodes[i - 1]!.id),
       probability: pct(v.nodePrices[i] ?? 0n),
       resolved: ((v.resolvedMask >> i) & 1) === 1 ? (((v.outcomeMask >> i) & 1) === 1 ? "happened" : "did not happen") : null,
     })),

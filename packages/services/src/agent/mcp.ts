@@ -17,8 +17,8 @@ export const MCP_INSTRUCTIONS = `Domino is a prediction market on Solana where e
 (for example: BTC down in one hour, then ETH down the hour after). One market maker prices every path through the
 chain, so when an earlier event resolves, the later events reprice at once.
 
-- Each event depends on the one just before it in the chain (event 2 on event 1, event 3 on event 2, ...); describe
-  links in that order and never skip one.
+- Each event depends on an earlier one: usually the one just before it, but a chain can branch (one event drives
+  several; list_markets and get_market give each event's dependsOn). Describe links parent to child and never skip one.
 - An "event" in buy / sell / quote / set_rule / set_scenario is an object of event ids to outcomes: {"eth_down": true}.
   Events you leave out can go either way. Get the ids from list_markets or get_market.
 - Markets pay in USDC (test USDC on Solana devnet). A share pays 1 USDC if the event happens. Fees are paid in SOL.
