@@ -40,7 +40,7 @@ const SUGGESTIONS = [
 ]
 
 const OFFLINE =
-  "I can't reach the markets right now, so I can't trade or read live prices. Try again in a minute. Meanwhile, Advise on the Agent page works from the market data you can already see."
+  "I can't reach the markets right now, so I can't trade or read live prices. Try again in a minute. Meanwhile, every market page shows its odds and the forecasters’ view."
 
 /** Chat with the user's agent: it reads markets, quotes, and trades within the on-chain limits. */
 export function AgentChat({ compact = false, initial = [] }: { compact?: boolean; initial?: ChatMsg[] }) {

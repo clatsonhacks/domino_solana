@@ -527,9 +527,6 @@ function Ticket({ m, selected, onSelect, demo }: { m: MarketDetail; selected: nu
           ) : (
             <span />
           )}
-          <Link href="/agent" className="text-muted-foreground hover:text-accent">
-            Get advice →
-          </Link>
         </div>
       </div>
     </div>

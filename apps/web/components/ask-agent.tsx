@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { AgentChat } from "@/components/agent-chat"
@@ -26,10 +25,7 @@ export function AskAgent() {
           <div className="border-b border-border px-4 py-4 pr-12">
             <SheetTitle className="font-display text-2xl font-normal tracking-wide">Ask the agent</SheetTitle>
             <SheetDescription className="mt-1 font-mono text-[10px] text-muted-foreground">
-              Trades only inside your on-chain limits.{" "}
-              <Link href="/agent" onClick={() => setOpen(false)} className="text-accent">
-                Get advice on a goal →
-              </Link>
+              Ask for advice on a goal, or tell it what to trade. It trades only inside your on-chain limits.
             </SheetDescription>
           </div>
           <div className="min-h-0 flex-1">
