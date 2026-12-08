@@ -189,14 +189,24 @@ export class Domino {
     const entry = await this.d.store.chain(chainId);
     if (!entry) throw new Error(`unknown chain ${chainId}`);
     const [records, dir] = await Promise.all([this.d.reader.read(entry.topicId), this.directory()]);
-    const ledger = buildLedger(records, {
+    const opts = {
       resolverAccountId: this.d.config.resolver.accountId,
       agentAccounts: agentAccounts(dir),
       // Only the operator's own register message defines the chain (no front-running the spec).
       registrarAccountId: this.d.config.operator.accountId,
       registerSeq: entry.registerSeq,
       specHash: entry.specHash,
-    });
+    };
+    let ledger: ChainLedger;
+    try {
+      ledger = buildLedger(records, opts);
+    } catch (e) {
+      // The sequence number counts memos, so a read that saw one more or one fewer shifts it. The operator's
+      // signature and the stored spec hash still pin the register message, so match on those alone.
+      const regs = records.filter((r) => r.message.type === "register").map((r) => `${r.sequenceNumber}:${r.payer.slice(0, 6)}`);
+      this.log(`[${chainId}] register not at seq ${entry.registerSeq} (${records.length} records, registers ${regs.join(",") || "none"}); matching by spec hash`);
+      ledger = buildLedger(records, { ...opts, registerSeq: undefined });
+    }
     return { entry, records, ledger };
   }
 

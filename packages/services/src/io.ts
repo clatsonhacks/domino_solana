@@ -122,8 +122,10 @@ export class SolanaReader implements TopicReader {
     const disk = this.load(topicId);
     if (disk && (!known || disk.length > known.length)) known = disk;
     // A cache without the register message missed it (read before the node had it): read the topic again.
-    if (known?.length && !assemble(known).some((r) => r.message.type === "register")) known = undefined;
+    const reread = !!known?.length && !assemble(known).some((r) => r.message.type === "register");
+    if (reread) known = undefined;
     const fresh = await readTopicRaw(this.conn, topicId, { after: known?.at(-1)?.signature });
+    if (reread) console.log(`topic ${topicId}: cache had no register message; read again from the start: ${fresh.length} memos, ${assemble(fresh).length} messages`);
     const raw = known ? [...known, ...fresh] : fresh;
     const records = assemble(raw);
     this.cache.set(topicId, { at: Date.now(), raw, records });
