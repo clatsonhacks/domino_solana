@@ -24,7 +24,7 @@ export default function AgentPage() {
   return (
     <PageShell kicker="Agent / trades within your on-chain limits" title="ASK THE AGENT">
       <div className="space-y-12">
-        <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="grid grid-cols-1 gap-12 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <section>
             <h2 className="mb-4 font-display text-3xl">Chat</h2>
             <AgentChat />

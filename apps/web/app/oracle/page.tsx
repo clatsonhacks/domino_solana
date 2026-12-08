@@ -43,7 +43,7 @@ export default function OraclePage() {
         ))}
       </section>
 
-      <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_26rem]">
+      <div className="grid grid-cols-1 gap-12 xl:grid-cols-[minmax(0,1fr)_26rem]">
         <section>
           <h2 className="mb-4 font-display text-3xl">Settlements</h2>
           {loading && <p className="animate-pulse font-mono text-[13px] text-muted-foreground">Reading verdicts…</p>}

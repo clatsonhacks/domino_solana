@@ -290,7 +290,7 @@ function Create() {
       )}
 
       {step === "review" && (
-        <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="grid grid-cols-1 gap-12 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="min-w-0 space-y-8">
             {lastReply && (
               <div className="rounded-xl border border-accent/40 bg-accent/5 p-4">
@@ -298,7 +298,7 @@ function Create() {
                 <p className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-foreground/90">{lastReply.text}</p>
               </div>
             )}
-          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_12rem]">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_12rem]">
               <div className="min-w-0">
                 <span className={label}>Title</span>
                 <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Crypto selloff, then gold" className={input} />

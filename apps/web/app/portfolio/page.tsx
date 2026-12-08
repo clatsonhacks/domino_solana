@@ -64,7 +64,7 @@ export default function PortfolioPage() {
         ))}
       </div>
 
-      <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_26rem]">
+      <div className="grid grid-cols-1 gap-12 xl:grid-cols-[minmax(0,1fr)_26rem]">
         <Positions pos={pos} />
         <PolicyCard pol={pol} preview={preview} />
       </div>

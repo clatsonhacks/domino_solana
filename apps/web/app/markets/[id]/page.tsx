@@ -67,7 +67,7 @@ function Market({ id }: { id: string }) {
         <div className="relative mb-10 overflow-hidden border border-border/60">
           {m.image && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={imageSrc(m.image)} alt="" loading="lazy" onError={fallbackImage(m.category, m.id)} className="h-40 w-full object-cover opacity-70 md:h-56" />
+            <img src={imageSrc(m.image)} alt="" loading="lazy" onError={fallbackImage(m.category, m.id)} className="h-28 w-full object-cover opacity-70 sm:h-40 md:h-56" />
           )}
           <div className={cn("flex flex-wrap items-center gap-2 p-4", m.image && "absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background/80 to-transparent pt-12")}>
             {siblings.length > 1 && m.series && (
@@ -91,7 +91,7 @@ function Market({ id }: { id: string }) {
         </div>
       )}
 
-      <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="grid grid-cols-1 gap-12 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="min-w-0">
           <ChainView m={m} selected={selected} onSelect={setSelected} />
         </div>
