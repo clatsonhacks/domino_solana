@@ -18,6 +18,8 @@ export interface ChatMsg {
   role: "user" | "assistant"
   content: string
   steps?: Step[]
+  /** What the user might say next (from the agent), offered as one-tap replies under the latest answer. */
+  next?: string[]
   /** A page that can finish the job, shown under the reply. */
   link?: { href: string; label: string }
 }
@@ -33,12 +35,8 @@ function createTopic(text: string) {
   return after || text
 }
 
-const SUGGESTIONS = [
-  "I want exposure to SOL this week. What chain drives it?",
-  "If the Fed holds and yields fall, buy 5 gold shares",
-  "Sell my BTC position if SOL ↓ drops below 30%",
-  "What do the forecasters expect for the tariff chain?",
-]
+/** Only for an empty chat: after the first answer, the agent suggests what to say next. */
+const STARTERS = ["I want exposure to SOL this week", "Is gold a good bet right now?", "What are my agent's positions?"]
 
 const OFFLINE =
   "I can't reach the markets right now, so I can't trade or read live prices. Try again in a minute. Meanwhile, every market page shows its odds and the forecasters’ view."
@@ -74,10 +72,10 @@ export function AgentChat({ compact = false, initial = [] }: { compact?: boolean
     }
     setBusy(true)
     try {
-      const r = await apiPost<{ reply: string; steps: Step[] }>("/api/agent/chat", {
+      const r = await apiPost<{ reply: string; steps: Step[]; next?: string[] }>("/api/agent/chat", {
         messages: next.map(({ role, content }) => ({ role, content })),
       }, agentKey())
-      setMessages([...next, { role: "assistant", content: r.reply, steps: r.steps }])
+      setMessages([...next, { role: "assistant", content: r.reply, steps: r.steps, next: r.next }])
     } catch (e) {
       if (e instanceof ApiError && e.status === 0) setMessages([...next, { role: "assistant", content: OFFLINE }])
       else toast.error((e as Error).message)
@@ -129,18 +127,31 @@ export function AgentChat({ compact = false, initial = [] }: { compact?: boolean
             </div>
           </div>
         ))}
+        {!busy && (() => {
+          const last = messages[messages.length - 1]
+          const options = messages.length === 0 ? STARTERS : last?.role === "assistant" ? last.next ?? [] : []
+          if (!options.length) return null
+          return (
+            <div className="flex flex-col items-end gap-2 pt-1">
+              {messages.length > 0 && <span className="font-mono text-[11px] uppercase tracking-[0.25em] text-muted-foreground">Reply with</span>}
+              {options.map((s) => (
+                <button
+                  key={s}
+                  onClick={() => send(s)}
+                  className="group flex max-w-full items-center gap-3 rounded-lg bg-white px-4 py-2.5 text-left font-mono text-[13px] text-black shadow-sm transition-transform hover:-translate-x-0.5 active:scale-[0.98]"
+                >
+                  <span className="min-w-0">{s}</span>
+                  <span aria-hidden className="shrink-0 text-black/50 transition-colors group-hover:text-black">→</span>
+                </button>
+              ))}
+            </div>
+          )
+        })()}
         {busy && <div className="animate-pulse font-mono text-[12px] uppercase tracking-widest text-muted-foreground">Agent is reading the chain…</div>}
         <div ref={end} />
       </div>
 
       <div className={cn("border-t border-border", compact ? "p-3" : "p-4")}>
-        <div className="mb-3 flex flex-wrap gap-2">
-          {SUGGESTIONS.slice(0, compact ? 2 : 4).map((s) => (
-            <button key={s} onClick={() => send(s)} className="border border-border/70 px-2.5 py-1 text-left font-mono text-[12px] text-muted-foreground hover:border-accent hover:text-accent">
-              {s}
-            </button>
-          ))}
-        </div>
         <label htmlFor={compact ? "agent-input-compact" : "agent-input"} className="mb-2 block font-mono text-[12px] uppercase tracking-[0.25em] text-foreground/80">
           Message the agent
         </label>
@@ -158,7 +169,7 @@ export function AgentChat({ compact = false, initial = [] }: { compact?: boolean
             autoFocus={!compact}
             autoComplete="off"
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Type a question or an instruction, then press Enter"
+            placeholder="Ask or tell the agent…"
             className="min-w-0 flex-1 bg-transparent px-3 py-3.5 font-mono text-[14px] text-foreground caret-accent placeholder:text-muted-foreground focus:outline-none"
           />
           <button
