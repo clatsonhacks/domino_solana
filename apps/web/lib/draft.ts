@@ -271,6 +271,13 @@ function parseClause(raw: string, prev: PythParts | undefined, now: Date): Parse
   return { news: newsLabel(rest || raw), win, text: raw }
 }
 
+/** How an event settles, read from its text: a Pyth feed when it is a price move on one, else the news oracle. */
+export function detectSettlement(label: string): Settlement {
+  const p = parseClause(label, undefined, new Date())
+  if (p.pyth) return pythEvent(p.pyth, new Date(0), new Date(HOUR)).settlement
+  return { kind: "news", rule: newsRule(label.trim()) }
+}
+
 function place(win: Window, prevEnd: Date) {
   let start = win.start ?? (win.end && win.dur ? new Date(win.end.getTime() - win.dur) : prevEnd)
   // events run in order and never start in the past

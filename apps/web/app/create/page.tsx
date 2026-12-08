@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import { useMarketDetails, apiPost, ApiError } from "@/lib/api"
 import type { Category, MarketDetail } from "@/lib/types"
-import { ASSETS, draftLocal, feedName, FEEDS, MAX_EVENTS, nextHour, NEWS_REASON, PYTH_REASON, type DraftResult, type MarketSpec } from "@/lib/draft"
+import { ASSETS, detectSettlement, draftLocal, feedName, FEEDS, MAX_EVENTS, nextHour, NEWS_REASON, PYTH_REASON, type DraftResult, type MarketSpec } from "@/lib/draft"
 import { PageShell } from "@/components/page-shell"
 import { cn } from "@/lib/utils"
 
@@ -117,6 +117,12 @@ function Create() {
 
   const set = (i: number, patch: Partial<Draft>) => setEvents((es) => es.map((e, j) => (j === i ? { ...e, ...patch } : e)))
   const hasDraft = events.some((e) => e.label.trim())
+
+  /** New text for an event: settlement follows it (a Pyth feed for a price move on one, else the news oracle). */
+  const relabel = (i: number, text: string) => {
+    const s = detectSettlement(text)
+    set(i, { label: text, kind: s.kind, feed: s.kind === "pyth" ? s.feed : FEEDS[0], rule: text.trim() ? s.rule : "" })
+  }
 
   async function ask(text: string) {
     const t = text.trim()
@@ -282,31 +288,15 @@ function Create() {
                   <div className="grid gap-3 md:grid-cols-2">
                     <div className="min-w-0">
                       <span className={label}>What happens</span>
-                      <input value={e.label} onChange={(x) => set(i, { label: x.target.value })} placeholder={e.kind === "pyth" ? "SOL ↓ 1%" : "Fed holds rates"} className={input} />
+                      <input value={e.label} onChange={(x) => relabel(i, x.target.value)} placeholder="SOL ↓ 1% · Fed holds rates" className={input} />
                     </div>
-                    <div>
-                      <span className={label}>Settled by</span>
-                      <div className="grid grid-cols-2 border border-border font-mono text-[10px] uppercase tracking-widest">
-                        {(["pyth", "news"] as const).map((k) => (
-                          <button key={k} onClick={() => set(i, { kind: k })} className={cn("py-2", e.kind === k ? "bg-accent text-accent-foreground" : "text-muted-foreground")}>
-                            {k === "pyth" ? "Pyth price" : "News oracle"}
-                          </button>
-                        ))}
+                    <div className="min-w-0">
+                      <span className={label}>Settled by (detected)</span>
+                      <div className="truncate border border-border px-3 py-2 font-mono text-xs text-accent">
+                        {!e.label.trim() ? <span className="text-muted-foreground/60">Write what happens first</span> : e.kind === "pyth" ? `Pyth price feed · ${feedName(e.feed)}` : "News oracle"}
                       </div>
                     </div>
-                    {e.kind === "pyth" && (
-                      <div className="min-w-0">
-                        <span className={label}>Price feed</span>
-                        <select value={e.feed} onChange={(x) => set(i, { feed: x.target.value })} className={cn(input, "bg-background")}>
-                          {FEEDS.map((f) => (
-                            <option key={f} value={f}>
-                              {feedName(f)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
-                    <div className={cn("min-w-0", e.kind === "news" && "md:col-span-2")}>
+                    <div className="min-w-0 md:col-span-2">
                       <span className={label}>Rule</span>
                       <input
                         value={e.rule}
