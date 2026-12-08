@@ -32,7 +32,7 @@ const safe = (id: string) => /^[A-Za-z0-9_-]{3,80}$/.test(id);
 /**
  * Generates one picture per market with an image model (Pollinations) and keeps it on disk.
  * Its free tier draws one image every 45 s per IP, so pictures are made one at a time in the
- * background; with POLLINATIONS_API_KEY set there is no wait. Until a picture exists the web
+ * background; with POLLINATIONS_API_KEY (a secret sk_ key from enter.pollinations.ai) there is no wait. Until a picture exists the web
  * app shows the category's stock one.
  */
 export class MarketImages {
@@ -90,7 +90,9 @@ export class MarketImages {
 
   /** 0 when the picture is saved (or can't be made); otherwise how long to wait before trying again. */
   private async draw(id: string, prompt: string): Promise<number> {
-    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=960&height=540&seed=${imageSeed(id)}&nologo=true`;
+    // With a secret key (sk_…) the keyed endpoint has no rate limit; without one, the free endpoint allows one picture every 45 s.
+    const base = this.key ? "https://gen.pollinations.ai/image/" : "https://image.pollinations.ai/prompt/";
+    const url = `${base}${encodeURIComponent(prompt)}?width=960&height=540&seed=${imageSeed(id)}&nologo=true`;
     try {
       const r = await fetch(url, { headers: this.key ? { Authorization: `Bearer ${this.key}` } : {}, signal: AbortSignal.timeout(120_000) });
       if (r.status === 402 || r.status === 429) return 50_000;
