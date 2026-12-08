@@ -24,7 +24,7 @@
   --border: oklch(0.25 0 0);
   --input: oklch(0.2 0 0);
   --ring: oklch(0.7 0.2 45);
-  --radius: 0rem;
+  --radius: 0.875rem;
   --sidebar: oklch(0.1 0 0);
   --sidebar-foreground: oklch(0.95 0 0);
   --sidebar-primary: oklch(0.7 0.2 45);
@@ -103,7 +103,7 @@
   html::-webkit-scrollbar-thumb,
   body::-webkit-scrollbar-thumb {
     background: hsl(0, 0%, 24%);
-    border-radius: 0px;
+    border-radius: 999px;
   }
   html::-webkit-scrollbar-thumb:hover,
   body::-webkit-scrollbar-thumb:hover {
@@ -135,4 +135,99 @@
 ::selection {
   background: oklch(0.7 0.2 45);
   color: oklch(0.08 0 0);
+}
+
+/* ------------------------------------------------------------------ curves and motion */
+@layer components {
+  /* Every bordered box, button and field gets soft corners; explicit rounded-* utilities still win. */
+  :where([class~="border"], [class~="border-2"]):not(hr),
+  :where(button, a)[class*="bg-accent"],
+  :where(input, textarea, select)[class~="border"] {
+    border-radius: var(--radius);
+  }
+  /* Small tags and chips read as pills. */
+  :where(span, button)[class~="border"][class*="text-[9px]"],
+  :where(span, button)[class~="border"][class*="text-[10px]"] {
+    border-radius: 999px;
+  }
+  /* Groups whose children touch the edge clip to the curve. */
+  :where(form, section, ul, aside, div)[class~="border"]:has(> :is(input, button, img, a, li, div[class*="bg-"])) {
+    overflow: hidden;
+  }
+
+  :where(a, button, li, input, textarea)[class~="border"],
+  :where(a, button)[class*="bg-accent"] {
+    transition:
+      border-color 0.25s ease,
+      background-color 0.25s ease,
+      color 0.25s ease,
+      box-shadow 0.3s ease,
+      transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  /* Cards and links lift toward the pointer with an orange glow. */
+  :where(a, li)[class~="border"]:hover,
+  .lift:hover {
+    transform: translateY(-3px);
+    border-color: oklch(0.7 0.2 45 / 0.55);
+    box-shadow: 0 14px 34px -18px oklch(0.7 0.2 45 / 0.55);
+  }
+  :where(button)[class~="border"]:hover:not(:disabled) {
+    border-color: oklch(0.7 0.2 45 / 0.7);
+    box-shadow: 0 0 0 3px oklch(0.7 0.2 45 / 0.12);
+  }
+  :where(a, button)[class*="bg-accent"]:hover:not(:disabled) {
+    box-shadow: 0 10px 28px -10px oklch(0.7 0.2 45 / 0.8);
+    transform: translateY(-1px);
+  }
+  :where(a, button):active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  :where(input, textarea)[class~="border"]:focus,
+  form[class~="border"]:focus-within {
+    box-shadow: 0 0 0 3px oklch(0.7 0.2 45 / 0.15);
+  }
+}
+
+/* Content rises in as a page opens, list items one after another. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+main section,
+main aside,
+main ul > li,
+main ol > li {
+  animation: rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+main ul > li:nth-child(2) { animation-delay: 0.05s; }
+main ul > li:nth-child(3) { animation-delay: 0.1s; }
+main ul > li:nth-child(4) { animation-delay: 0.15s; }
+main ul > li:nth-child(5) { animation-delay: 0.2s; }
+main ul > li:nth-child(6) { animation-delay: 0.25s; }
+main ul > li:nth-child(n + 7) { animation-delay: 0.3s; }
+main aside { animation-delay: 0.12s; }
+
+/* A soft pulse for live dots and badges: add class "live-dot". */
+@keyframes live-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 oklch(0.7 0.2 45 / 0.6); }
+  50% { box-shadow: 0 0 0 6px oklch(0.7 0.2 45 / 0); }
+}
+.live-dot {
+  border-radius: 999px;
+  animation: live-pulse 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
