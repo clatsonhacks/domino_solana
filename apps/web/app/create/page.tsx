@@ -108,6 +108,9 @@ function Create() {
   const [events, setEvents] = useState<Draft[]>(() => [blank(nextHour().getTime())])
   const [liquidity, setLiquidity] = useState(250)
   const [busy, setBusy] = useState(false)
+  /** One thing at a time: describe it to the agent, then review the drafted form, then it is proposed. */
+  const [step, setStep] = useState<"chat" | "review" | "done">("chat")
+  const [proposed, setProposed] = useState<string | null>(null)
 
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [prompt, setPrompt] = useState("")
@@ -136,8 +139,9 @@ function Create() {
       setCategory(r.spec.category)
       setEvents(fromSpec(r.spec))
       setMsgs((m) => [...m, { role: "agent", text: r.reply, local: r.local }])
+      setStep("review")
     } catch (e) {
-      setMsgs((m) => [...m, { role: "agent", text: `I couldn't draft that: ${(e as Error).message}. Try again, or fill in the form below.` }])
+      setMsgs((m) => [...m, { role: "agent", text: `I couldn't draft that: ${(e as Error).message}. Try again, or fill in the form yourself.` }])
     } finally {
       setDrafting(false)
     }
@@ -176,6 +180,8 @@ function Create() {
     setBusy(true)
     try {
       await apiPost("/api/markets/propose", { ...toSpec(title, category, events), liquidity })
+      setProposed(title)
+      setStep("done")
       toast.success("Market proposed. The AI forecasters price it first, then it opens.")
     } catch (e) {
       if (e instanceof ApiError && e.status === 0) toast.error("Can't reach the markets right now. Your draft is kept on this page; try again in a minute.")
@@ -185,44 +191,66 @@ function Create() {
     }
   }
 
-  const input = "w-full min-w-0 border border-border bg-transparent px-3 py-2 font-mono text-xs placeholder:text-muted-foreground/60 focus:border-accent focus:outline-none"
-  const label = "mb-1.5 block font-mono text-[9px] uppercase tracking-widest text-muted-foreground"
+  const input = "w-full min-w-0 rounded-lg border-2 border-border bg-secondary/30 px-3 py-2.5 font-mono text-[13px] placeholder:text-muted-foreground focus:border-accent focus:outline-none"
+  const label = "mb-1.5 block font-mono text-[12px] uppercase tracking-widest text-muted-foreground"
+  const lastReply = [...msgs].reverse().find((m) => m.role === "agent")
+
+  const steps = [
+    { id: "chat", label: "Describe" },
+    { id: "review", label: "Review & approve" },
+    { id: "done", label: "Proposed" },
+  ] as const
+  const at = steps.findIndex((x) => x.id === step)
 
   return (
     <PageShell kicker="Create / one event, or a chain of up to 6" title="OPEN A MARKET">
-      <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-8">
+      <ol className="mb-10 flex flex-wrap items-center gap-3 font-mono text-[13px] uppercase tracking-widest">
+        {steps.map((x, i) => (
+          <li key={x.id} className="flex items-center gap-3">
+            {i > 0 && <span className={cn("h-px w-8 md:w-14", i <= at ? "bg-accent" : "bg-border")} />}
+            <span className={cn("flex items-center gap-2", i === at ? "text-accent" : i < at ? "text-foreground" : "text-muted-foreground")}>
+              <span className={cn("flex h-7 w-7 items-center justify-center rounded-full border-2 text-[13px]", i === at ? "border-accent bg-accent text-white" : i < at ? "border-accent text-accent" : "border-border")}>
+                {i < at ? "✓" : i + 1}
+              </span>
+              {x.label}
+            </span>
+          </li>
+        ))}
+      </ol>
+
+      {step === "chat" && (
+        <div className="mx-auto max-w-3xl space-y-4">
           {/* Agent drafting */}
-          <section className="border border-border bg-card/40">
+          <section className="rounded-2xl border border-border bg-card/40">
             <div className="border-b border-border px-4 py-3">
-              <h2 className="font-mono text-[10px] uppercase tracking-widest text-accent">Describe the market you want</h2>
-              <p className="mt-1 font-mono text-[10px] leading-relaxed text-muted-foreground">
-                One event, or several joined with “then”. The agent drafts it below; edit the form or keep chatting to change it.
+              <h2 className="font-mono text-[12px] uppercase tracking-widest text-accent">Describe the market you want</h2>
+              <p className="mt-1 font-mono text-[12px] leading-relaxed text-muted-foreground">
+                One event, or several joined with “then”. The agent drafts the market, then shows it to you as a form to check and approve.
               </p>
             </div>
             {(msgs.length > 0 || drafting) && (
-              <div ref={log} className="max-h-80 space-y-4 overflow-y-auto px-4 py-4">
+              <div ref={log} className="max-h-[28rem] space-y-4 overflow-y-auto px-4 py-4">
                 {msgs.map((m, i) => (
                   <div key={i} className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}>
                     <div className={cn("max-w-full", m.role === "user" && "border border-border/80 bg-secondary/60 px-3 py-2")}>
                       {m.role === "agent" && (
-                        <div className="mb-1.5 flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.3em] text-accent">
+                        <div className="mb-1.5 flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.3em] text-accent">
                           Agent
                           {m.local && <span className="tracking-widest text-muted-foreground">· drafted in your browser</span>}
                         </div>
                       )}
-                      <p className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-foreground/90">{m.text}</p>
+                      <p className="whitespace-pre-wrap break-words font-mono text-[14px] leading-relaxed text-foreground/90">{m.text}</p>
                     </div>
                   </div>
                 ))}
-                {drafting && <div className="animate-pulse font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Drafting…</div>}
+                {drafting && <div className="animate-pulse font-mono text-[12px] uppercase tracking-widest text-muted-foreground">Drafting…</div>}
               </div>
             )}
             <div className="border-t border-border p-3">
               {!hasDraft && (
                 <div className="mb-3 flex flex-wrap gap-2">
                   {EXAMPLES.map((s) => (
-                    <button key={s} onClick={() => ask(s)} className="border border-border/70 px-2.5 py-1 text-left font-mono text-[10px] text-muted-foreground hover:border-accent hover:text-accent">
+                    <button key={s} onClick={() => ask(s)} className="rounded-full border border-border/70 px-3 py-1.5 text-left font-mono text-[13px] text-foreground/75 hover:border-accent hover:text-accent">
                       {s}
                     </button>
                   ))}
@@ -233,139 +261,186 @@ function Create() {
                   e.preventDefault()
                   ask(prompt)
                 }}
-                className="flex border border-border focus-within:border-accent"
+                className="flex overflow-hidden rounded-xl border-2 border-border bg-secondary/40 focus-within:border-accent"
               >
                 <input
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
                   placeholder={hasDraft ? "Change it: “make the second window 2 hours”, “add ETH after BTC”" : "e.g. SOL drops 1% in the next hour, then BTC follows"}
-                  className="min-w-0 flex-1 bg-transparent px-3 py-3 font-mono text-xs placeholder:text-muted-foreground/60 focus:outline-none"
+                  autoFocus
+                  className="min-w-0 flex-1 bg-transparent px-4 py-4 font-mono text-[14px] placeholder:text-muted-foreground focus:outline-none"
                 />
-                <button disabled={drafting || !prompt.trim()} className="bg-accent px-4 font-mono text-[10px] uppercase tracking-widest text-accent-foreground disabled:opacity-50">
-                  {hasDraft ? "Update" : "Draft"}
+                <button disabled={drafting || !prompt.trim()} className="m-1.5 rounded-lg bg-accent px-5 font-mono text-[13px] uppercase tracking-widest text-white disabled:opacity-50">
+                  {hasDraft ? "Redraft" : "Draft"}
                 </button>
               </form>
             </div>
           </section>
 
-          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_12rem]">
-            <div className="min-w-0">
-              <span className={label}>Title</span>
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Crypto selloff, then gold" className={input} />
-            </div>
-            <div>
-              <span className={label}>Category</span>
-              <select value={category} onChange={(e) => setCategory(e.target.value as Category)} className={cn(input, "bg-background")}>
-                {CATS.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 font-mono text-[13px]">
+            <button onClick={() => setStep("review")} className="text-muted-foreground underline-offset-4 hover:text-accent hover:underline">
+              {hasDraft ? "Back to the drafted form →" : "Skip the agent and fill in the form yourself →"}
+            </button>
           </div>
+        </div>
+      )}
 
-          <p className="font-mono text-[10px] leading-relaxed text-muted-foreground">
-            {events.length === 1
-              ? "A single event: people bet on whether it happens. Add more to make a chain."
-              : `A chain of ${events.length} events: each one depends on the one before, so the odds move as earlier events settle.`}
-          </p>
-
-          <ol className="space-y-3">
-            {events.map((e, i) => (
-              <li key={i}>
-                {i > 0 && <div className="ml-5 h-4 border-l border-accent/50" />}
-                <div className={cn("border p-4", problems[i] ? "border-red-400/60" : "border-border/70")}>
-                  <div className="mb-3 flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-widest">
-                    <span className="text-accent">
-                      Event {i + 1}
-                      {i > 0 && <span className="text-muted-foreground"> · depends on event {i}</span>}
-                    </span>
-                    {events.length > 1 && (
-                      <button onClick={() => setEvents((es) => es.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-red-300">
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid gap-3 md:grid-cols-2">
-                    <div className="min-w-0">
-                      <span className={label}>What happens</span>
-                      <input value={e.label} onChange={(x) => relabel(i, x.target.value)} placeholder="SOL ↓ 1% · Fed holds rates" className={input} />
+      {step === "review" && (
+        <div className="grid gap-12 xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="min-w-0 space-y-8">
+            {lastReply && (
+              <div className="rounded-xl border border-accent/40 bg-accent/5 p-4">
+                <div className="mb-1.5 font-mono text-[12px] uppercase tracking-[0.3em] text-accent">The agent drafted this</div>
+                <p className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-foreground/90">{lastReply.text}</p>
+              </div>
+            )}
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_12rem]">
+              <div className="min-w-0">
+                <span className={label}>Title</span>
+                <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Crypto selloff, then gold" className={input} />
+              </div>
+              <div>
+                <span className={label}>Category</span>
+                <select value={category} onChange={(e) => setCategory(e.target.value as Category)} className={cn(input, "bg-background")}>
+                  {CATS.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+  
+            <p className="font-mono text-[12px] leading-relaxed text-muted-foreground">
+              {events.length === 1
+                ? "A single event: people bet on whether it happens. Add more to make a chain."
+                : `A chain of ${events.length} events: each one depends on the one before, so the odds move as earlier events settle.`}
+            </p>
+  
+            <ol className="space-y-3">
+              {events.map((e, i) => (
+                <li key={i}>
+                  {i > 0 && <div className="ml-5 h-4 border-l border-accent/50" />}
+                  <div className={cn("border p-4", problems[i] ? "border-red-400/60" : "border-border/70")}>
+                    <div className="mb-3 flex items-center justify-between gap-2 font-mono text-[12px] uppercase tracking-widest">
+                      <span className="text-accent">
+                        Event {i + 1}
+                        {i > 0 && <span className="text-muted-foreground"> · depends on event {i}</span>}
+                      </span>
+                      {events.length > 1 && (
+                        <button onClick={() => setEvents((es) => es.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-red-300">
+                          Remove
+                        </button>
+                      )}
                     </div>
-                    <div className="min-w-0">
-                      <span className={label}>Settled by (detected)</span>
-                      <div className="truncate border border-border px-3 py-2 font-mono text-xs text-accent">
-                        {!e.label.trim() ? <span className="text-muted-foreground">Write what happens first</span> : e.kind === "pyth" ? `Pyth price feed · ${feedName(e.feed)}` : "News oracle"}
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <div className="min-w-0">
+                        <span className={label}>What happens</span>
+                        <input value={e.label} onChange={(x) => relabel(i, x.target.value)} placeholder="SOL ↓ 1% · Fed holds rates" className={input} />
+                      </div>
+                      <div className="min-w-0">
+                        <span className={label}>Settled by (detected)</span>
+                        <div className="truncate border border-border px-3 py-2 font-mono text-xs text-accent">
+                          {!e.label.trim() ? <span className="text-muted-foreground">Write what happens first</span> : e.kind === "pyth" ? `Pyth price feed · ${feedName(e.feed)}` : "News oracle"}
+                        </div>
+                      </div>
+                      <div className="min-w-0 md:col-span-2">
+                        <span className={label}>Rule</span>
+                        <input
+                          value={e.rule}
+                          onChange={(x) => set(i, { rule: x.target.value })}
+                          placeholder={e.kind === "pyth" ? "SOL/USD at window end ≤ 99% of window start" : "Official sources confirm it within the window"}
+                          className={input}
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <span className={label}>Window opens (UTC)</span>
+                        <input type="datetime-local" value={e.start} onChange={(x) => set(i, { start: x.target.value })} className={input} />
+                      </div>
+                      <div className="min-w-0">
+                        <span className={label}>Window closes (UTC)</span>
+                        <input type="datetime-local" value={e.end} onChange={(x) => set(i, { end: x.target.value })} className={input} />
                       </div>
                     </div>
-                    <div className="min-w-0 md:col-span-2">
-                      <span className={label}>Rule</span>
-                      <input
-                        value={e.rule}
-                        onChange={(x) => set(i, { rule: x.target.value })}
-                        placeholder={e.kind === "pyth" ? "SOL/USD at window end ≤ 99% of window start" : "Official sources confirm it within the window"}
-                        className={input}
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <span className={label}>Window opens (UTC)</span>
-                      <input type="datetime-local" value={e.start} onChange={(x) => set(i, { start: x.target.value })} className={input} />
-                    </div>
-                    <div className="min-w-0">
-                      <span className={label}>Window closes (UTC)</span>
-                      <input type="datetime-local" value={e.end} onChange={(x) => set(i, { end: x.target.value })} className={input} />
-                    </div>
+                    <p className="mt-3 flex gap-2 font-mono text-[12px] leading-relaxed text-muted-foreground">
+                      <span className="shrink-0 text-accent">{e.kind === "pyth" ? `Pyth · ${feedName(e.feed)}` : "News oracle"}</span>
+                      <span>
+                        {e.kind === "pyth"
+                          ? PYTH_REASON
+                          : ASSETS.some((a) => a.re.test(e.label))
+                            ? "You picked the news oracle, so it checks official sources (this one also has a Pyth feed)"
+                            : NEWS_REASON}
+                        .
+                      </span>
+                    </p>
+                    {problems[i] && <p className="mt-2 font-mono text-[12px] text-red-300">{problems[i]}</p>}
                   </div>
-                  <p className="mt-3 flex gap-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
-                    <span className="shrink-0 text-accent">{e.kind === "pyth" ? `Pyth · ${feedName(e.feed)}` : "News oracle"}</span>
-                    <span>
-                      {e.kind === "pyth"
-                        ? PYTH_REASON
-                        : ASSETS.some((a) => a.re.test(e.label))
-                          ? "You picked the news oracle, so it checks official sources (this one also has a Pyth feed)"
-                          : NEWS_REASON}
-                      .
-                    </span>
-                  </p>
-                  {problems[i] && <p className="mt-2 font-mono text-[10px] text-red-300">{problems[i]}</p>}
-                </div>
-              </li>
-            ))}
-          </ol>
-          {events.length < MAX_EVENTS && (
-            <button
-              onClick={() => setEvents((es) => [...es, blank(ms(es[es.length - 1].end))])}
-              className="border border-dashed border-border px-4 py-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:border-accent hover:text-accent"
-            >
-              + Add event{events.length === 1 ? " (make it a chain)" : ""}
+                </li>
+              ))}
+            </ol>
+            {events.length < MAX_EVENTS && (
+              <button
+                onClick={() => setEvents((es) => [...es, blank(ms(es[es.length - 1].end))])}
+                className="border border-dashed border-border px-4 py-2 font-mono text-[12px] uppercase tracking-widest text-muted-foreground hover:border-accent hover:text-accent"
+              >
+                + Add event{events.length === 1 ? " (make it a chain)" : ""}
+              </button>
+            )}
+            <button onClick={() => setStep("chat")} className="rounded-full border border-border px-4 py-2 font-mono text-[13px] uppercase tracking-widest text-foreground/80 hover:border-accent hover:text-accent">
+              ← Change it with the agent
             </button>
-          )}
-        </div>
-
-        <aside className="h-fit space-y-6 border border-border p-5 xl:sticky xl:top-24">
-          <div>
-            <span className={label}>Liquidity (USDC)</span>
-            <input type="number" min={50} step={50} value={liquidity} onChange={(e) => setLiquidity(Math.max(50, Number(e.target.value)))} className={input} />
-            <p className="mt-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
-              Money that backs the prices. More liquidity means one trade moves the odds less. Most of it comes back when the market settles.
-            </p>
           </div>
-          <ul className="space-y-2 font-mono text-[10px] leading-relaxed text-muted-foreground">
-            <li>· One event works on its own. In a chain, each event depends on the one before it.</li>
-            <li>· Prices (SOL, BTC, ETH, gold, USD/JPY, dollar index, US 2Y yield) settle on Pyth. Everything else goes to the news oracle.</li>
-            <li>· The same event over the same window can only exist once; use another window to open a new market in its series.</li>
-            <li>· The AI forecasters price it first, then it opens on Solana.</li>
-          </ul>
-          <button
-            onClick={submit}
-            disabled={!ready || busy}
-            className="w-full bg-accent py-3 font-mono text-xs uppercase tracking-widest text-accent-foreground disabled:opacity-50"
-          >
-            {busy ? "Sending…" : "Propose market"}
-          </button>
-          <Link href="/markets" className="block text-center font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:text-accent">
-            ← Back to markets
-          </Link>
-        </aside>
-      </div>
+
+        <aside className="h-fit space-y-6 rounded-2xl border border-border p-5 xl:sticky xl:top-24">
+            <div>
+              <span className={label}>Liquidity (USDC)</span>
+              <input type="number" min={50} step={50} value={liquidity} onChange={(e) => setLiquidity(Math.max(50, Number(e.target.value)))} className={input} />
+              <p className="mt-2 font-mono text-[12px] leading-relaxed text-muted-foreground">
+                Money that backs the prices. More liquidity means one trade moves the odds less. Most of it comes back when the market settles.
+              </p>
+            </div>
+            <ul className="space-y-2 font-mono text-[12px] leading-relaxed text-muted-foreground">
+              <li>· One event works on its own. In a chain, each event depends on the one before it.</li>
+              <li>· Prices (SOL, BTC, ETH, gold, USD/JPY, dollar index, US 2Y yield) settle on Pyth. Everything else goes to the news oracle.</li>
+              <li>· The same event over the same window can only exist once; use another window to open a new market in its series.</li>
+              <li>· The AI forecasters price it first, then it opens on Solana.</li>
+            </ul>
+            <button
+              onClick={submit}
+              disabled={!ready || busy}
+              className="w-full rounded-full bg-accent py-3.5 font-mono text-[13px] font-semibold uppercase tracking-widest text-white disabled:opacity-50"
+            >
+              {busy ? "Sending…" : "Approve & propose market"}
+            </button>
+            <Link href="/markets" className="block text-center font-mono text-[12px] uppercase tracking-widest text-muted-foreground hover:text-accent">
+              ← Back to markets
+            </Link>
+          </aside>
+        </div>
+      )}
+
+      {step === "done" && (
+        <div className="mx-auto max-w-2xl rounded-2xl border border-accent/50 bg-accent/5 p-8 text-center">
+          <div className="font-display text-4xl">Proposed</div>
+          <p className="mt-3 font-mono text-[14px] leading-relaxed text-foreground/85">
+            “{proposed}” is with the AI forecasters. They seal their forecasts on chain, then the market opens at their consensus. It shows on the Markets page as “Awaiting forecasts” until then.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link href="/markets" className="rounded-full bg-accent px-5 py-2.5 font-mono text-[13px] uppercase tracking-widest text-white">
+              See markets
+            </Link>
+            <button
+              onClick={() => {
+                setMsgs([])
+                setTitle("")
+                setEvents([blank(nextHour().getTime())])
+                setStep("chat")
+              }}
+              className="rounded-full border border-border px-5 py-2.5 font-mono text-[13px] uppercase tracking-widest hover:border-accent hover:text-accent"
+            >
+              Create another
+            </button>
+          </div>
+        </div>
+      )}
     </PageShell>
   )
 }
