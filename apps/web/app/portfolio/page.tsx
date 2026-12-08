@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useConnection, useWallet } from "@solana/wallet-adapter-react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -8,7 +8,6 @@ import { useWalletModal } from "@solana/wallet-adapter-react-ui"
 import { toast } from "sonner"
 import { apiPost, usePolicy, usePositions } from "@/lib/api"
 import { AGENT_KEY, explorerTx, signAndSend } from "@/lib/wallet-tx"
-import { DEMO_POLICY, DEMO_POSITIONS } from "@/lib/demo"
 import type { AgentPolicyView, Position } from "@/lib/types"
 import { PageShell, DemoBadge } from "@/components/page-shell"
 import { short } from "@/components/wallet-button"
@@ -21,11 +20,11 @@ export default function PortfolioPage() {
   const positions = usePositions(owner)
   const policy = usePolicy(owner)
 
-  // Without a wallet, show what the page looks like with sample data.
+  // Without a wallet there is nothing to show yet: the page explains what connecting unlocks.
   const preview = !owner
-  const pos = preview ? DEMO_POSITIONS : positions.data?.data ?? []
-  const pol = preview ? DEMO_POLICY : policy.data?.data ?? null
-  const demo = preview || positions.data?.demo || policy.data?.demo
+  const pos = preview ? [] : positions.data?.data ?? []
+  const pol = preview ? null : policy.data?.data ?? null
+  const demo = !preview && !!(positions.data?.demo || policy.data?.demo)
 
   const value = pos.reduce((a, p) => a + p.shares * p.price, 0)
   const cost = pos.reduce((a, p) => a + p.shares * p.avgPrice, 0)
@@ -188,6 +187,13 @@ function PolicyCard({ pol, preview }: { pol: AgentPolicyView | null; preview: bo
   const [daily, setDaily] = useState(pol?.dailyCap ?? 50)
   const [killed, setKilled] = useState(pol?.killed ?? false)
   const [deposit, setDeposit] = useState(25)
+  // The policy arrives after the first render and changes after each signed update: follow it.
+  useEffect(() => {
+    if (!pol) return
+    setPerTrade(pol.perTradeCap)
+    setDaily(pol.dailyCap)
+    setKilled(pol.killed)
+  }, [pol?.address, pol?.perTradeCap, pol?.dailyCap, pol?.killed])
   const used = pol ? Math.min(1, pol.spentToday / pol.dailyCap) : 0
   const { run, busy } = useWalletTx()
   const guard = (f: () => void) => () => (preview ? toast("Connect a wallet to set up your agent") : f())
