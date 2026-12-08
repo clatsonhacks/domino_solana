@@ -91,7 +91,14 @@ export async function readTopicRaw(conn: Connection, topic: string, opts: { afte
     let stopped = false;
     for (const s of batch) {
       try {
-        txs.push(await getTransactionPaced(conn, s.signature));
+        const tx = await getTransactionPaced(conn, s.signature);
+        // A just-confirmed transaction can be missing on the node that answered. Stop here rather than
+        // skip it: the caller resumes after the last memo it got, so a skipped one would be lost for good.
+        if (!tx) {
+          stopped = true;
+          break;
+        }
+        txs.push(tx);
       } catch (e) {
         // Keep what was read, oldest first: the caller resumes after the last memo next time.
         if (i === 0 && txs.length === 0) throw e;
