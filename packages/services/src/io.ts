@@ -70,9 +70,15 @@ export class SolanaWriter implements TopicWriter {
     if (!secret) throw new Error(`no key for topic ${topicId}`);
     await postMessage(this.conn, this.keypair(as), loadKeypair(secret), msg);
     // Sequence numbers are positions in the assembled log; read only what is new since the last post.
+    // The message is on chain now: if the RPC is too busy to tell us where, report 0 (posted, position
+    // unknown) rather than fail, or the caller would think nothing was posted and post it again.
     this.reader.invalidate(topicId);
-    const records = await this.reader.read(topicId);
-    return { sequenceNumber: records.at(-1)?.sequenceNumber ?? 0 };
+    try {
+      const records = await this.reader.read(topicId);
+      return { sequenceNumber: records.at(-1)?.sequenceNumber ?? 0 };
+    } catch {
+      return { sequenceNumber: 0 };
+    }
   }
 
   close() {}

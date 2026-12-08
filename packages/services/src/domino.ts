@@ -285,7 +285,8 @@ export class Domino {
     for (const sealed of await this.commits.list(chainId)) {
       const onTopic = ledger.agents.find((a) => a.agentId === sealed.agentId);
       if (!onTopic || onTopic.forecast) continue;
-      if (sealed.revealSeq !== undefined && tip < sealed.revealSeq) continue; // mirror not caught up yet
+      // posted but the mirror has not caught up yet (0: posted while the RPC was too busy to say where)
+      if (sealed.revealSeq !== undefined && (sealed.revealSeq === 0 || tip < sealed.revealSeq)) continue;
       const signer = this.signerFor(sealed.agentId);
       if (!signer) continue;
       const { sequenceNumber } = await this.d.topics.submit(signer, entry.topicId, this.commits.reveal(sealed));
