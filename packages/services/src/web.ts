@@ -277,7 +277,8 @@ async function summaryOf(d: WebDeps, it: Item) {
   return {
     id: it.id,
     chainId: it.entry.chainId,
-    title: spec.title,
+    // hourly markets repeat: name each by the hour it starts so the list tells them apart
+    title: spec.title.endsWith("(hourly)") ? `${spec.title.replace(/\s*\(hourly\)$/, "").replace("->", "→")} · ${order[0]!.window.start.slice(11, 16)} UTC` : spec.title,
     category,
     status: v ? v.status : ("awaiting" as const),
     currency: "USDC" as const,

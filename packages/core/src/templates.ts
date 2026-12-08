@@ -22,7 +22,7 @@ export function hourlyCryptoChain(
   const id = `hourly-btc-${f}-${new Date(t0).toISOString().slice(0, 13).replace(/[-T:]/g, "")}`;
   return parseChainSpec({
     id,
-    title: `BTC move -> ${follower} follows (hourly)`,
+    title: `BTC move → ${follower} follows · ${iso(t0).slice(11, 16)} UTC`,
     commitDeadline: iso(t0),
     nodes: [
       {
