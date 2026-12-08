@@ -75,53 +75,90 @@ type ApiMessage =
   | { role: "assistant"; content: string | null; tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[] }
   | { role: "tool"; tool_call_id: string; content: string };
 
+/** Tools for wallets that sign in the browser or an MCP client; the chat trades from the agent's own key. */
+const NOT_IN_CHAT = new Set(["prepare_buy", "prepare_sell", "prepare_redeem", "wallet"]);
+/** Fields the model never needs (links and constants): dropping them keeps each step small. */
+const DROP_KEYS = new Set(["url", "topicUrl", "network", "currency", "chainId"]);
+const compact = (x: unknown) => JSON.stringify(x, (k, v) => (DROP_KEYS.has(k) ? undefined : typeof v === "bigint" ? v.toString() : v));
+
+/**
+ * The free model plan allows a few thousand tokens a minute per model, and each model has its own budget. On a
+ * rate limit the chat moves to the next model right away instead of waiting, and remembers when each one frees up.
+ */
+const coolUntil = new Map<string, number>();
+export const chatModels = () => [
+  ...new Set([process.env.GROQ_MODEL ?? "openai/gpt-oss-120b", ...(process.env.CHAT_FALLBACK_MODEL ?? "openai/gpt-oss-20b,qwen/qwen3.8-27b").split(",").map((m) => m.trim()).filter(Boolean)]),
+];
+/** Seconds until the limit clears, from the retry-after header or the provider's "try again in 12.3s". */
+function waitOf(res: Response, body: string): number {
+  const ra = Number(res.headers.get("retry-after"));
+  if (Number.isFinite(ra) && ra > 0) return ra;
+  const m = /try again in (?:(\d+)m)?([\d.]+)s/i.exec(body);
+  return m ? Number(m[1] ?? 0) * 60 + Number(m[2]) : 10;
+}
+
+/** The open markets in one line each, so most questions need no list_markets step. */
+async function marketBrief(ctx: ToolContext): Promise<string> {
+  const r = await callTool(ctx, "list_markets", {}).catch(() => null);
+  if (!r?.ok || !Array.isArray(r.result)) return "";
+  const lines = (r.result as { market: string; title: string; status: string; events: { id: string; probability: number | null; resolved: boolean | null }[] }[])
+    .filter((m) => m.status !== "settled" && m.status !== "cancelled")
+    .slice(0, 20)
+    .map((m) => `- ${m.title} [${m.status}] market=${m.market}: ${m.events.map((e) => `${e.id} ${e.resolved === null ? `${e.probability ?? "?"}%` : e.resolved ? "YES" : "NO"}`).join(", ")}`);
+  return lines.length ? `\n\nMarkets right now (event ids and odds; call get_market or quote for details, list_markets only for settled ones):\n${lines.join("\n")}` : "";
+}
+
 export async function agentChat(
   ctx: ToolContext,
   history: ChatMessage[],
-  opts: { apiKey?: string; model?: string; fetch?: typeof globalThis.fetch; maxSteps?: number; mode?: "create" } = {},
+  opts: { apiKey?: string; model?: string; fetch?: typeof globalThis.fetch; maxSteps?: number; mode?: "create"; now?: () => number } = {},
 ): Promise<ChatReply> {
   const apiKey = opts.apiKey ?? process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error("the agent window needs GROQ_API_KEY on the server");
   const fetchImpl = opts.fetch ?? globalThis.fetch;
-  let model = opts.model ?? process.env.GROQ_MODEL ?? "openai/gpt-oss-120b";
-  /** When the main model's daily token budget is spent, the chat carries on with a smaller model (its own budget). */
-  const fallback = process.env.CHAT_FALLBACK_MODEL ?? "openai/gpt-oss-20b";
-  const tools = toolSchemas().map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
+  const now = opts.now ?? Date.now;
+  const models = opts.model ? [opts.model] : chatModels();
+  const tools = toolSchemas()
+    .filter((t) => !NOT_IN_CHAT.has(t.name))
+    .map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
   const messages: ApiMessage[] = [
     {
       role: "system",
       content:
         (ctx.user ? SYSTEM : `${SYSTEM}\nThe user has not connected an agent account, so write tools will be refused; offer to explain how to get one.`) +
-        (opts.mode === "create" ? `\n${CREATE_MODE}` : ""),
+        (opts.mode === "create" ? `\n${CREATE_MODE}` : "") +
+        (await marketBrief(ctx)),
     },
     ...history.slice(-20).map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }) as ApiMessage),
   ];
   const steps: ChatStep[] = [];
+  const deadline = now() + 50_000;
 
   for (let turn = 0; turn < (opts.maxSteps ?? 8); turn++) {
     let res: Response | undefined;
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const free = models.find((m) => (coolUntil.get(m) ?? 0) <= now());
+      if (!free) {
+        // Every model is out of budget: wait for the first to free up, but never past the deadline.
+        const soonest = Math.min(...models.map((m) => coolUntil.get(m) ?? 0));
+        if (soonest > deadline) throw new Error("model error: HTTP 429 rate limit on every model");
+        await new Promise((r) => setTimeout(r, Math.max(250, soonest - now())));
+        continue;
+      }
       res = await fetchImpl("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({ model, messages, tools, tool_choice: "auto", temperature: 0.2, max_completion_tokens: 2000 }),
+        body: JSON.stringify({ model: free, messages, tools, tool_choice: "auto", temperature: 0.2, max_completion_tokens: 2000 }),
       });
       if (res.status === 413) {
         // Over the model's per-request token cap: halve the tool results (largest first) and try again.
         const toolMsgs = messages.filter((m) => m.role === "tool" && typeof m.content === "string" && m.content.length > 2000);
         if (toolMsgs.length === 0) break;
         for (const m of toolMsgs) m.content = `${(m.content as string).slice(0, Math.max(1500, Math.floor((m.content as string).length / 2)))} …(cut to fit)`;
-        attempt--;
         continue;
       }
       if (res.status !== 429) break;
-      const ra = Number(res.headers.get("retry-after"));
-      if (model !== fallback && (ra > 30 || /per day|TPD/i.test(await res.clone().text()))) {
-        model = fallback; // a daily limit will not clear in time: switch now instead of waiting
-        attempt--;
-        continue;
-      }
-      await new Promise((r) => setTimeout(r, Math.min(20_000, (Number.isFinite(ra) && ra > 0 ? ra : 2 ** attempt) * 1000)));
+      coolUntil.set(free, now() + waitOf(res, await res.clone().text()) * 1000);
     }
     if (!res!.ok) throw new Error(`model error: HTTP ${res!.status} ${(await res!.text()).slice(0, 200)}`);
     const body = (await res!.json()) as { choices: { message: { content: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[] };
@@ -138,8 +175,7 @@ export async function agentChat(
       const r = await callTool(ctx, call.function.name, input);
       const output = r.ok ? r.result : r.error;
       steps.push({ tool: call.function.name, input, ok: r.ok, output });
-      const text = JSON.stringify(output, (_k, x) => (typeof x === "bigint" ? x.toString() : x));
-      messages.push({ role: "tool", tool_call_id: call.id, content: (r.ok ? text : `ERROR: ${output}`).slice(0, 7_000) });
+      messages.push({ role: "tool", tool_call_id: call.id, content: (r.ok ? compact(output) : `ERROR: ${output}`).slice(0, 6_000) });
     }
   }
   return { reply: "I stopped after several steps without finishing; please narrow the request.", steps };
@@ -160,7 +196,7 @@ export async function profileFromChat(
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
-      model: opts.model ?? process.env.GROQ_MODEL ?? "openai/gpt-oss-120b",
+      model: opts.model ?? "openai/gpt-oss-20b", // a title is easy; keep the main model's budget for the chat
       temperature: 0.2,
       max_completion_tokens: 400,
       response_format: { type: "json_object" },
