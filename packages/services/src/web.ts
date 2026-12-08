@@ -261,8 +261,11 @@ interface TradeInfo {
   at: string;
   who: string;
   usdc: number;
-  side: "open" | "buy" | "sell";
+  side: "open" | "buy" | "sell" | "back" | "claim";
 }
+
+/** Only buys and sells are trades: opening deposits, backing and book claims move USDC too. */
+const isTrade = (t: TradeInfo) => t.side === "buy" || t.side === "sell";
 
 /** Confirmed transactions never change: each one is parsed once per process. */
 const txInfo = new Map<string, TradeInfo | null>();
@@ -276,12 +279,14 @@ function tradeOf(tx: ParsedTransactionWithMeta | null, sig: string, vaultOwner: 
   if (post === undefined) return null;
   const delta = BigInt(post) - BigInt(pre ?? "0");
   if (delta === 0n) return null;
+  const logs = tx.meta?.logMessages ?? [];
+  const book = logs.some((l) => l === "Program log: Instruction: Back") ? "back" : logs.some((l) => l === "Program log: Instruction: ClaimBook") ? "claim" : undefined;
   return {
     sig,
     at: new Date((tx.blockTime ?? 0) * 1000).toISOString(),
     who: tx.transaction.message.accountKeys[0]!.pubkey.toBase58(),
     usdc: Math.abs(Number(delta)) / 1e6,
-    side: pre === undefined ? "open" : delta > 0n ? "buy" : "sell",
+    side: book ?? (pre === undefined ? "open" : delta > 0n ? "buy" : "sell"),
   };
 }
 
@@ -335,8 +340,8 @@ async function summaryOf(d: WebDeps, it: Item) {
     forecastsFrom: v ? undefined : new Date(Date.parse(spec.commitDeadline) - Number(process.env.FORECAST_LEAD_MIN ?? 60) * 60_000).toISOString(),
     currency: "USDC" as const,
     liquidity: v ? Number(v.b) / 1e6 : it.entry.market!.b,
-    volume: Math.round(trades.filter((t) => t.side !== "open").reduce((a, t) => a + t.usdc, 0) * 100) / 100,
-    traders: new Set(trades.filter((t) => t.side !== "open").map((t) => t.who)).size,
+    volume: Math.round(trades.filter(isTrade).reduce((a, t) => a + t.usdc, 0) * 100) / 100,
+    traders: new Set(trades.filter(isTrade).map((t) => t.who)).size,
     image: d.images?.pathFor(it.entry.chainId, spec.title, order.map((n) => n.label), category),
     events: order.map((node, i) => ({
       id: node.id,
@@ -405,7 +410,10 @@ async function detailOf(d: WebDeps, it: Item) {
       ...trades.map((t) => ({
         at: t.at,
         kind: t.side === "open" ? ("open" as const) : ("trade" as const),
-        text: t.side === "open" ? `Market opened with ${t.usdc.toFixed(2)} USDC of liquidity` : `${t.side === "buy" ? "Buy" : "Sell"} · ${t.usdc.toFixed(2)} USDC · ${t.who.slice(0, 4)}…${t.who.slice(-4)}`,
+        text:
+          t.side === "open"
+            ? `Market opened with ${t.usdc.toFixed(2)} USDC of liquidity`
+            : `${{ buy: "Buy", sell: "Sell", back: "Backed", claim: "Earnings claimed" }[t.side]} · ${t.usdc.toFixed(2)} USDC · ${t.who.slice(0, 4)}…${t.who.slice(-4)}`,
         sig: t.sig,
       })),
       ...(cv?.timeline ?? [])
