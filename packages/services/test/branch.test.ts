@@ -26,3 +26,46 @@ describe("branching chains", () => {
     expect(s.nodes[1]!.parent).toBe("btc_rallies");
   });
 });
+
+describe("branches that join again (1-2-1)", () => {
+  const s = chainSpecOf(
+    { title: "diamond", events: [ev("BTC rallies", 0), ev("ETH rallies", 1, 0), ev("SOL rallies", 2, 0), { ...ev("Crypto index up", 4, 1), alsoAfter: [2] }] },
+    now,
+  );
+
+  it("gives the last event both branches as parents", () => {
+    expect(s.nodes[3]!.parent).toBe("eth_rallies");
+    expect(s.nodes[3]!.also).toEqual(["sol_rallies"]);
+  });
+
+  it("orders every parent before its child and prices the join on all parents", async () => {
+    const { topoOrder } = await import("@domino/core");
+    const { jointProbabilities } = await import("@domino/markets");
+    expect(topoOrder(s).map((n) => n.id)).toEqual(["btc_rallies", "eth_rallies", "sol_rallies", "crypto_index_up"]);
+    const f = {
+      agentId: "t",
+      chainId: s.id,
+      root: { p: 0.5 },
+      links: {
+        eth_rallies: { pGivenParent: 0.5, pGivenNotParent: 0.5 },
+        sol_rallies: { pGivenParent: 0.5, pGivenNotParent: 0.5 },
+        crypto_index_up: { pGivenParent: 0.9, pGivenNotParent: 0.1 },
+      },
+    };
+    const p = jointProbabilities(s, f as never).map((x) => Number(x) / 1e18);
+    // P(index up | ETH and SOL both rallied) = 0.9; any other mix = 0.1
+    const given = (eth: number, sol: number) => {
+      let both = 0;
+      let all = 0;
+      p.forEach((q, st) => {
+        if (((st >> 1) & 1) !== eth || ((st >> 2) & 1) !== sol) return;
+        all += q;
+        if ((st >> 3) & 1) both += q;
+      });
+      return both / all;
+    };
+    expect(given(1, 1)).toBeCloseTo(0.9, 1);
+    expect(given(1, 0)).toBeCloseTo(0.1, 1);
+    expect(given(0, 1)).toBeCloseTo(0.1, 1);
+  });
+});

@@ -73,6 +73,8 @@ interface WebEvent {
   label: string;
   /** Index of the earlier event this one depends on (default: the one just before). Lets one event drive several. */
   after?: number;
+  /** Further earlier events it also depends on: the link then reads "if all of them happened" (a branch joining again). */
+  alsoAfter?: number[];
   windowStart: string;
   windowEnd: string;
   settlement: { kind: "pyth"; feed: string; rule: string } | { kind: "news"; rule: string };
@@ -125,10 +127,12 @@ export function chainSpecOf(w: WebSpec, now = Date.now()): ChainSpec {
       source = { kind: "judgment", question: e.label.endsWith("?") ? e.label : `${e.label}?`, resolversRequired: 2, news: { yesIf, mustMention: topics, topics, primary: [], minIndependent: 2, noByAbsence: true, correctionWindowMin: 60, giveUpHours: 24 } };
     }
     const prev = from < 0 ? undefined : w.events[from]!;
+    const also = from < 0 ? [] : [...new Set((e.alsoAfter ?? []).filter((j) => Number.isInteger(j) && j >= 0 && j < i && j !== from))].map((j) => [...ids][j]!);
     return {
       id,
       label: e.label.trim(),
       parent,
+      ...(also.length ? { also } : {}),
       linkType: prev ? `${slug(prev.label, 12)}->${slug(e.label, 12)}` : `root:${slug(e.label, 12)}`,
       source,
       window: { start: new Date(start).toISOString(), end: new Date(end).toISOString() },
@@ -162,18 +166,22 @@ export function duplicateOf(spec: ChainSpec, existing: { chainId: string; spec: 
 /** Bit string of a state, event 0 first ("101" = e0 yes, e1 no, e2 yes). */
 const pathOf = (state: number, n: number) => Array.from({ length: n }, (_, i) => ((state >> i) & 1 ? "1" : "0")).join("");
 
-/** Index of each event's parent in market order (-1 for the root). A chain can branch: one event may drive several. */
-const parentsOf = (order: { id: string; parent: string | null }[]) => order.map((n) => (n.parent === null ? -1 : order.findIndex((m) => m.id === n.parent)));
+type OrderNode = { id: string; parent: string | null; also?: string[] };
+/** Indexes of each event's parents in market order (empty for the root). A chain can branch, and branches can join. */
+const parentsOf = (order: OrderNode[]) =>
+  order.map((n) => (n.parent === null ? [] : [n.parent, ...(n.also ?? [])].map((id) => order.findIndex((m) => m.id === id))));
+/** Every parent's bit is set in state s. */
+const allSet = (s: number, idx: number[]) => idx.every((j) => ((s >> j) & 1) === 1);
 
 /** Path probabilities implied by a forecast (root, then each event given its parent). */
-function pathsFromForecast(order: { id: string; parent: string | null }[], f: ChainForecast | undefined): number[] {
+function pathsFromForecast(order: OrderNode[], f: ChainForecast | undefined): number[] {
   const n = order.length;
   const par = parentsOf(order);
   return Array.from({ length: 2 ** n }, (_, s) => {
     let p = 1;
     for (let i = 0; i < n; i++) {
       const yes = (s >> i) & 1;
-      const q = par[i]! < 0 ? f?.root.p ?? 0.5 : (s >> par[i]!) & 1 ? f?.links[order[i]!.id]?.pGivenParent ?? 0.5 : f?.links[order[i]!.id]?.pGivenNotParent ?? 0.5;
+      const q = par[i]!.length === 0 ? f?.root.p ?? 0.5 : allSet(s, par[i]!) ? f?.links[order[i]!.id]?.pGivenParent ?? 0.5 : f?.links[order[i]!.id]?.pGivenNotParent ?? 0.5;
       p *= yes ? q : 1 - q;
     }
     return p;
@@ -182,12 +190,12 @@ function pathsFromForecast(order: { id: string; parent: string | null }[], f: Ch
 
 function marginals(paths: number[], n: number) {
   const prob = (i: number) => paths.reduce((a, p, s) => a + ((s >> i) & 1 ? p : 0), 0);
-  /** P(event i | event j happened or not); j is i's parent. */
-  const cond = (i: number, parentYes: boolean, j = i - 1) => {
+  /** P(event i | its parents (indexes js) all happened, or not). */
+  const cond = (i: number, parentYes: boolean, js: number[] = [i - 1]) => {
     let both = 0;
     let par = 0;
     paths.forEach((p, s) => {
-      if ((((s >> j) & 1) === 1) !== parentYes) return;
+      if (allSet(s, js) !== parentYes) return;
       par += p;
       if ((s >> i) & 1) both += p;
     });
@@ -330,6 +338,7 @@ async function summaryOf(d: WebDeps, it: Item) {
       id: node.id,
       label: node.label,
       parent: node.parent,
+      also: node.also,
       probability: v && (v.resolvedMask >> i) & 1 ? ((v.outcomeMask >> i) & 1 ? 1 : 0) : prob(i),
       resolved: v && (v.resolvedMask >> i) & 1 ? ((v.outcomeMask >> i) & 1) === 1 : null,
       windowStart: node.window.start,
@@ -369,8 +378,8 @@ async function detailOf(d: WebDeps, it: Item) {
   return {
     ...s,
     links: s.events.slice(1).map((e, k) => {
-      const j = Math.max(0, order.findIndex((m) => m.id === e.parent));
-      return { to: e.id, from: order[j]!.id, ifHappened: cond(k + 1, true, j), ifNot: cond(k + 1, false, j) };
+      const js = parentsOf(order)[k + 1]!.map((j) => Math.max(0, j));
+      return { to: e.id, from: order[js[0]!]!.id, also: js.slice(1).map((j) => order[j]!.id), ifHappened: cond(k + 1, true, js), ifNot: cond(k + 1, false, js) };
     }),
     paths: paths.map((p, st) => ({ path: pathOf(st, n), probability: p })),
     feeBps: it.listing?.view.feeBps ?? it.entry.market!.feeBps,
@@ -573,6 +582,7 @@ const DRAFT_FEEDS = ["Crypto.SOL/USD", "Crypto.BTC/USD", "Crypto.ETH/USD", "Meta
 const DRAFT_SYSTEM = `You draft prediction markets for Domino on Solana. A market is ONE event, or a CHAIN of 2 to 6 events where
 each event depends on an earlier one: by default the one just before it ("X, then Y"). When one event drives several
 ("if BTC rallies, ETH and SOL follow"), give each later event "after": <index of the event it depends on, 0-based>.
+When an event needs two earlier ones to both happen (branches joining again), also give "alsoAfter": [<other index>].
 Reply with JSON only:
 {"reply": "<one or two sentences: what you drafted and why each event settles the way it does>",
  "spec": {"title": "<short title>", "category": "crypto"|"economy"|"politics"|"sports",
@@ -627,7 +637,7 @@ ${current ? `CURRENT: ${JSON.stringify(current)}
     let settlement = e.settlement;
     if (settlement?.kind === "pyth" && !(DRAFT_FEEDS.includes(settlement.feed) && /(?:≥|≤)\s*\d+(?:\.\d+)?% of window start/.test(settlement.rule))) settlement = { kind: "news", rule: "" };
     if (!settlement || settlement.kind !== "pyth") settlement = { kind: "news", rule: settlement?.rule && settlement.rule.length >= 10 ? settlement.rule : `Official sources confirm “${e.label.replace(/\?$/, "")}” within the window (news oracle)` };
-    return { label: String(e.label).slice(0, 80), after: Number.isInteger(e.after) ? e.after : undefined, windowStart: new Date(start).toISOString(), windowEnd: new Date(end).toISOString(), settlement };
+    return { label: String(e.label).slice(0, 80), after: Number.isInteger(e.after) ? e.after : undefined, alsoAfter: Array.isArray(e.alsoAfter) ? e.alsoAfter.filter((j) => Number.isInteger(j)) : undefined, windowStart: new Date(start).toISOString(), windowEnd: new Date(end).toISOString(), settlement };
   });
   if (!["crypto", "economy", "politics", "sports"].includes(spec.category ?? "")) spec.category = spec.events.every((e) => e.settlement.kind === "pyth") ? "crypto" : "economy";
   spec.title = (spec.title || spec.events.map((e) => e.label).join(" → ")).slice(0, 120);
