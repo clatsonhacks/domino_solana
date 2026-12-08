@@ -170,6 +170,8 @@ export async function agentChat(
   ];
   const steps: ChatStep[] = [];
   const deadline = now() + 40_000;
+  /** Groq's last rate-limit message, for the log when every model is out (per minute vs per day). */
+  let lastLimit = "";
 
   for (let turn = 0; turn < (opts.maxSteps ?? 8); turn++) {
     let res: Response | undefined;
@@ -178,7 +180,7 @@ export async function agentChat(
       if (!free) {
         // Every model is out of budget: wait for the first to free up, but never past the deadline.
         const soonest = Math.min(...models.map((m) => coolUntil.get(m) ?? 0));
-        if (soonest > deadline) throw new Error("model error: HTTP 429 rate limit on every model");
+        if (soonest > deadline) throw new Error(`model error: HTTP 429 rate limit on every model (last: ${lastLimit})`);
         await new Promise((r) => setTimeout(r, Math.max(250, soonest - now())));
         continue;
       }
@@ -195,7 +197,9 @@ export async function agentChat(
         continue;
       }
       if (res.status !== 429) break;
-      coolUntil.set(free, now() + waitOf(res, await res.clone().text()) * 1000);
+      const why = await res.clone().text();
+      lastLimit = `${free}: ${why.slice(0, 240)}`;
+      coolUntil.set(free, now() + waitOf(res, why) * 1000);
     }
     if (!res!.ok) throw new Error(`model error: HTTP ${res!.status} ${(await res!.text()).slice(0, 200)}`);
     const body = (await res!.json()) as { choices: { message: { content: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[] };
