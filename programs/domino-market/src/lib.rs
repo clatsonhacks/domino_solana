@@ -32,6 +32,16 @@ pub const VAULT_SEED: &[u8] = b"dm:vault";
 pub const POSITION_SEED: &[u8] = b"dm:pos";
 pub const POLICY_SEED: &[u8] = b"dm:agent";
 pub const ESCROW_SEED: &[u8] = b"dm:escrow";
+pub const BOOK_SEED: &[u8] = b"dm:book";
+pub const BACKER_SEED: &[u8] = b"dm:backer";
+
+/// Earnings book: how a settled market's fees are split. Owners are the chain's creator and the
+/// owners of the events it reuses; backers (and the house, for its opening deposit) share the
+/// maker's result pro rata to their stake, plus the liquidity share of the fees.
+pub const MAX_OWNERS: usize = 6;
+pub const OWNERS_FEE_BPS: u64 = 4_000;
+pub const LP_FEE_BPS: u64 = 4_000;
+pub const PROTOCOL_FEE_BPS: u64 = 2_000;
 
 pub const MAX_NODES: usize = lmsr::MAX_NODES as usize;
 pub const MAX_STATES: usize = lmsr::MAX_STATES;
@@ -116,6 +126,10 @@ pub enum DominoError {
     WrongMint,
     #[msg("too early")]
     TooEarly,
+    #[msg("this market pays out through its earnings book")]
+    HasBook,
+    #[msg("backing is closed once the first event's window starts")]
+    BackingClosed,
 }
 
 // ---------------------------------------------------------------- state
@@ -230,6 +244,71 @@ impl AgentPolicy {
     }
 }
 
+/// Per-market earnings book (see BOOK_SEED).
+#[account]
+#[derive(InitSpace)]
+pub struct Book {
+    pub market: Pubkey,
+    pub owners: [Pubkey; MAX_OWNERS],
+    /// Each owner's part of the owners' fee share, in bps; they sum to 10_000.
+    pub owner_bps: [u16; MAX_OWNERS],
+    pub n_owners: u8,
+    /// The house's stake: the opening deposit locked by the market creator.
+    pub house_stake: u64,
+    /// Total staked by backers.
+    pub backed: u64,
+    /// Set by the first claim after the market settles or is cancelled.
+    pub snapped: bool,
+    /// Maker pool (what the maker kept) and fees at the snapshot.
+    pub pool: u64,
+    pub fees: u64,
+    /// Bit i = owner i claimed.
+    pub owners_claimed: u8,
+    pub house_claimed: bool,
+    pub protocol_claimed: bool,
+    pub bump: u8,
+}
+
+impl Book {
+    fn stakes(&self) -> u64 {
+        self.house_stake.saturating_add(self.backed)
+    }
+    fn lp_pot(&self) -> u64 {
+        self.pool.saturating_add(self.fees * LP_FEE_BPS / 10_000)
+    }
+    fn stake_share(&self, stake: u64) -> u64 {
+        let total = self.stakes();
+        if total == 0 {
+            return 0;
+        }
+        ((self.lp_pot() as u128) * stake as u128 / total as u128) as u64
+    }
+    fn owner_share(&self, i: usize) -> u64 {
+        let pot = self.fees * OWNERS_FEE_BPS / 10_000;
+        ((pot as u128) * self.owner_bps[i] as u128 / 10_000) as u64
+    }
+    fn protocol_share(&self) -> u64 {
+        self.fees * PROTOCOL_FEE_BPS / 10_000
+    }
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct Backer {
+    pub market: Pubkey,
+    pub owner: Pubkey,
+    pub stake: u64,
+    pub claimed: bool,
+    pub bump: u8,
+}
+
+pub mod book_role {
+    pub const OWNER: u8 = 0;
+    pub const HOUSE: u8 = 1;
+    pub const BACKER: u8 = 2;
+    pub const PROTOCOL: u8 = 3;
+}
+
 // ---------------------------------------------------------------- events
 
 #[event]
@@ -292,8 +371,24 @@ pub struct Paid {
     pub market: Pubkey,
     pub to: Pubkey,
     pub amount: u64,
-    /// 0 redeem, 1 refund, 2 creator, 3 fees
+    /// 0 redeem, 1 refund, 2 creator, 3 fees, 4 earnings-book share
     pub kind: u8,
+}
+
+#[event]
+pub struct BookOpened {
+    pub market: Pubkey,
+    pub owners: Vec<Pubkey>,
+    pub owner_bps: Vec<u16>,
+}
+
+#[event]
+pub struct MarketBacked {
+    pub market: Pubkey,
+    pub backer: Pubkey,
+    pub amount: u64,
+    /// Liquidity parameter after backing (raised only while nobody has traded).
+    pub b: u64,
 }
 
 #[event]
@@ -730,6 +825,7 @@ pub mod domino_market {
         let key = ctx.accounts.market.key();
         let mk = &mut ctx.accounts.market;
         require!(mk.status == status::SETTLED || mk.status == status::CANCELLED, DominoError::NotSettled);
+        require!(ctx.accounts.book.data_is_empty(), DominoError::HasBook);
         require!(!mk.creator_claimed && mk.creator_claim > 0, DominoError::NothingToClaim);
         mk.creator_claimed = true;
         let (amount, vb) = (mk.creator_claim, mk.vault_bump);
@@ -742,11 +838,129 @@ pub mod domino_market {
         let key = ctx.accounts.market.key();
         let mk = &mut ctx.accounts.market;
         require!(mk.status == status::SETTLED, DominoError::NotSettled);
+        require!(ctx.accounts.book.data_is_empty(), DominoError::HasBook);
         require!(!mk.fee_claimed && mk.fee_claim > 0, DominoError::NothingToClaim);
         mk.fee_claimed = true;
         let (amount, vb) = (mk.fee_claim, mk.vault_bump);
         pay_from_vault(&ctx.accounts.token_program, &ctx.accounts.vault, &ctx.accounts.to, &key, vb, amount)?;
         emit!(Paid { market: key, to: ctx.accounts.to.key(), amount, kind: 3 });
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ earnings book
+
+    /// The market creator names who owns the chain and its events; from then on the maker's
+    /// result and the fees pay out through the book instead of claim_creator / claim_fees.
+    pub fn open_book(ctx: Context<OpenBook>, owners: Vec<Pubkey>, owner_bps: Vec<u16>) -> Result<()> {
+        let mk = &ctx.accounts.market;
+        require!(mk.status == status::OPEN, DominoError::NotOpen);
+        require!(!owners.is_empty() && owners.len() <= MAX_OWNERS && owners.len() == owner_bps.len(), DominoError::BadParams);
+        require!(owner_bps.iter().map(|b| *b as u32).sum::<u32>() == 10_000, DominoError::BadParams);
+        let key = mk.key();
+        let book = &mut ctx.accounts.book;
+        book.market = key;
+        for (i, (o, b)) in owners.iter().zip(owner_bps.iter()).enumerate() {
+            book.owners[i] = *o;
+            book.owner_bps[i] = *b;
+        }
+        book.n_owners = owners.len() as u8;
+        book.house_stake = mk.subsidy;
+        book.bump = ctx.bumps.book;
+        emit!(BookOpened { market: key, owners, owner_bps });
+        Ok(())
+    }
+
+    /// Anyone backs the market maker before the first event's window opens. The stake shares the
+    /// maker's result and the liquidity share of the fees, pro rata. While nobody has traded yet it
+    /// also deepens the market (raises `b` in proportion, prices unchanged).
+    pub fn back(ctx: Context<Back>, amount: u64) -> Result<()> {
+        require!(amount > 0, DominoError::BadParams);
+        let now = Clock::get()?.unix_timestamp;
+        let mk = &mut ctx.accounts.market;
+        require!(mk.status == status::OPEN, DominoError::NotOpen);
+        let first = mk.nodes[..mk.n_nodes as usize].iter().map(|r| r.window_start).min().unwrap_or(0);
+        require!(now < first, DominoError::BackingClosed);
+        token::transfer(
+            CpiContext::new(
+                ctx.accounts.token_program.key(),
+                Transfer {
+                    from: ctx.accounts.backer_token.to_account_info(),
+                    to: ctx.accounts.vault.to_account_info(),
+                    authority: ctx.accounts.backer.to_account_info(),
+                },
+            ),
+            amount,
+        )?;
+        let untraded = mk.fees_accrued == 0 && mk.total_shares[..mk.n_states()].iter().all(|s| *s == 0);
+        let book = &mut ctx.accounts.book;
+        if untraded && mk.subsidy > 1 {
+            // required subsidy is ceil(b * L) + 1, so b * L <= subsidy - 1; scaling b by
+            // (base + amount) / base keeps the vault above the new worst-case loss.
+            let base = mk.subsidy - 1 + book.backed;
+            let nb = (mk.b as u128) * (base as u128 + amount as u128) / base as u128;
+            mk.b = u64::try_from(nb).map_err(|_| error!(DominoError::Math))?;
+        }
+        book.backed = book.backed.checked_add(amount).ok_or(error!(DominoError::Math))?;
+        let st = &mut ctx.accounts.stake;
+        if st.market == Pubkey::default() {
+            st.market = mk.key();
+            st.owner = ctx.accounts.backer.key();
+            st.bump = ctx.bumps.stake;
+        }
+        st.stake = st.stake.checked_add(amount).ok_or(error!(DominoError::Math))?;
+        emit!(MarketBacked { market: mk.key(), backer: st.owner, amount, b: mk.b });
+        Ok(())
+    }
+
+    /// Pay one share of a settled (or cancelled) market's book. `role`: 0 owner (index), 1 house,
+    /// 2 backer (pass the Backer account), 3 protocol. Permissionless; funds go only to the payee.
+    pub fn claim_book(ctx: Context<ClaimBook>, role: u8, index: u8) -> Result<()> {
+        let key = ctx.accounts.market.key();
+        let mk = &mut ctx.accounts.market;
+        require!(mk.status == status::SETTLED || mk.status == status::CANCELLED, DominoError::NotSettled);
+        let book = &mut ctx.accounts.book;
+        if !book.snapped {
+            book.snapped = true;
+            book.pool = if mk.creator_claimed { 0 } else { mk.creator_claim };
+            book.fees = if mk.status == status::SETTLED && !mk.fee_claimed { mk.fee_claim } else { 0 };
+            mk.creator_claimed = true;
+            mk.fee_claimed = true;
+        }
+        let to_owner = ctx.accounts.to.owner;
+        let amount = match role {
+            book_role::OWNER => {
+                let i = index as usize;
+                require!(i < book.n_owners as usize, DominoError::BadParams);
+                require!(book.owners_claimed >> i & 1 == 0, DominoError::NothingToClaim);
+                require_keys_eq!(to_owner, book.owners[i], DominoError::Unauthorized);
+                book.owners_claimed |= 1 << i;
+                book.owner_share(i)
+            }
+            book_role::HOUSE => {
+                require!(!book.house_claimed, DominoError::NothingToClaim);
+                require_keys_eq!(to_owner, mk.creator, DominoError::Unauthorized);
+                book.house_claimed = true;
+                book.stake_share(book.house_stake)
+            }
+            book_role::BACKER => {
+                let st = ctx.accounts.stake.as_mut().ok_or(error!(DominoError::BadParams))?;
+                require_keys_eq!(st.market, key, DominoError::BadParams);
+                require!(!st.claimed && st.stake > 0, DominoError::NothingToClaim);
+                require_keys_eq!(to_owner, st.owner, DominoError::Unauthorized);
+                st.claimed = true;
+                book.stake_share(st.stake)
+            }
+            book_role::PROTOCOL => {
+                require!(!book.protocol_claimed, DominoError::NothingToClaim);
+                require_keys_eq!(to_owner, ctx.accounts.config.fee_recipient, DominoError::Unauthorized);
+                book.protocol_claimed = true;
+                book.protocol_share()
+            }
+            _ => return err!(DominoError::BadParams),
+        };
+        require!(amount > 0, DominoError::NothingToClaim);
+        pay_from_vault(&ctx.accounts.token_program, &ctx.accounts.vault, &ctx.accounts.to, &key, mk.vault_bump, amount)?;
+        emit!(Paid { market: key, to: ctx.accounts.to.key(), amount, kind: 4 });
         Ok(())
     }
 
@@ -1009,6 +1223,9 @@ pub struct ClaimCreator<'info> {
     pub vault: Box<Account<'info, TokenAccount>>,
     #[account(mut, token::mint = market.collateral_mint, token::authority = market.creator)]
     pub to: Box<Account<'info, TokenAccount>>,
+    /// CHECK: must be empty: a market with an earnings book pays through claim_book.
+    #[account(seeds = [BOOK_SEED, market.key().as_ref()], bump)]
+    pub book: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
 }
 
@@ -1021,6 +1238,58 @@ pub struct ClaimFees<'info> {
     #[account(mut, seeds = [VAULT_SEED, market.key().as_ref()], bump = market.vault_bump)]
     pub vault: Box<Account<'info, TokenAccount>>,
     #[account(mut, token::mint = market.collateral_mint, token::authority = config.fee_recipient)]
+    pub to: Box<Account<'info, TokenAccount>>,
+    /// CHECK: must be empty: a market with an earnings book pays through claim_book.
+    #[account(seeds = [BOOK_SEED, market.key().as_ref()], bump)]
+    pub book: UncheckedAccount<'info>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct OpenBook<'info> {
+    #[account(mut, address = market.creator @ DominoError::Unauthorized)]
+    pub creator: Signer<'info>,
+    #[account(seeds = [MARKET_SEED, market.creator.as_ref(), market.chain_id_hash.as_ref()], bump = market.bump)]
+    pub market: Box<Account<'info, Market>>,
+    #[account(init, payer = creator, space = 8 + Book::INIT_SPACE, seeds = [BOOK_SEED, market.key().as_ref()], bump)]
+    pub book: Box<Account<'info, Book>>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct Back<'info> {
+    #[account(mut)]
+    pub backer: Signer<'info>,
+    #[account(mut, seeds = [MARKET_SEED, market.creator.as_ref(), market.chain_id_hash.as_ref()], bump = market.bump)]
+    pub market: Box<Account<'info, Market>>,
+    #[account(mut, seeds = [BOOK_SEED, market.key().as_ref()], bump = book.bump)]
+    pub book: Box<Account<'info, Book>>,
+    #[account(mut, seeds = [VAULT_SEED, market.key().as_ref()], bump = market.vault_bump)]
+    pub vault: Box<Account<'info, TokenAccount>>,
+    #[account(
+        init_if_needed, payer = backer, space = 8 + Backer::INIT_SPACE,
+        seeds = [BACKER_SEED, market.key().as_ref(), backer.key().as_ref()], bump
+    )]
+    pub stake: Box<Account<'info, Backer>>,
+    #[account(mut, token::mint = market.collateral_mint, token::authority = backer)]
+    pub backer_token: Box<Account<'info, TokenAccount>>,
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct ClaimBook<'info> {
+    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Account<'info, Config>,
+    #[account(mut, seeds = [MARKET_SEED, market.creator.as_ref(), market.chain_id_hash.as_ref()], bump = market.bump)]
+    pub market: Box<Account<'info, Market>>,
+    #[account(mut, seeds = [BOOK_SEED, market.key().as_ref()], bump = book.bump)]
+    pub book: Box<Account<'info, Book>>,
+    #[account(mut, seeds = [VAULT_SEED, market.key().as_ref()], bump = market.vault_bump)]
+    pub vault: Box<Account<'info, TokenAccount>>,
+    #[account(mut)]
+    pub stake: Option<Box<Account<'info, Backer>>>,
+    #[account(mut, token::mint = market.collateral_mint)]
     pub to: Box<Account<'info, TokenAccount>>,
     pub token_program: Program<'info, Token>,
 }
