@@ -330,9 +330,11 @@ function Activity({ m }: { m: MarketDetail }) {
             <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
               <span className="w-14 text-[9px] uppercase tracking-widest text-accent">{a.kind}</span>
               <span className="min-w-0 flex-1 text-foreground/85">{a.text}</span>
-              <a href={explorer(a.sig)} target="_blank" rel="noreferrer" className="truncate text-muted-foreground hover:text-accent">
-                {a.sig.slice(0, 8)}…
-              </a>
+              {a.sig && (
+                <a href={explorer(a.sig)} target="_blank" rel="noreferrer" className="truncate text-muted-foreground hover:text-accent">
+                  {a.sig.slice(0, 8)}…
+                </a>
+              )}
             </li>
           ))}
         </ul>

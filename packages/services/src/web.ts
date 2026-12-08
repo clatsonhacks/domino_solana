@@ -14,7 +14,8 @@ import {
   type MarketsClient,
   type MarketView,
 } from "@domino/markets";
-import { PublicKey, type TransactionInstruction } from "@solana/web3.js";
+import { getTransactionPaced, withBackoff } from "@domino/solana";
+import { PublicKey, type Connection, type ParsedTransactionWithMeta, type TransactionInstruction } from "@solana/web3.js";
 import type { AgentRuntime } from "./agent/runtime.js";
 import { categoryOf } from "./category.js";
 import type { MarketListing, MarketOps } from "./marketops.js";
@@ -203,6 +204,64 @@ async function items(d: WebDeps): Promise<Item[]> {
   return out;
 }
 
+/** One transaction on a market, read from how much USDC moved in or out of its vault. */
+interface TradeInfo {
+  sig: string;
+  at: string;
+  who: string;
+  usdc: number;
+  side: "open" | "buy" | "sell";
+}
+
+/** Confirmed transactions never change: each one is parsed once per process. */
+const txInfo = new Map<string, TradeInfo | null>();
+const tradeCache = new Map<string, { at: number; p: Promise<TradeInfo[]>; last?: TradeInfo[] }>();
+
+function tradeOf(tx: ParsedTransactionWithMeta | null, sig: string, market: string): TradeInfo | null {
+  if (!tx || tx.meta?.err) return null;
+  const vault = (b?: { owner?: string; uiTokenAmount: { amount: string } }[] | null) => b?.find((x) => x.owner === market)?.uiTokenAmount.amount;
+  const pre = vault(tx.meta?.preTokenBalances);
+  const post = vault(tx.meta?.postTokenBalances);
+  if (post === undefined) return null;
+  const delta = BigInt(post) - BigInt(pre ?? "0");
+  if (delta === 0n) return null;
+  return {
+    sig,
+    at: new Date((tx.blockTime ?? 0) * 1000).toISOString(),
+    who: tx.transaction.message.accountKeys[0]!.pubkey.toBase58(),
+    usdc: Math.abs(Number(delta)) / 1e6,
+    side: pre === undefined ? "open" : delta > 0n ? "buy" : "sell",
+  };
+}
+
+async function readTrades(conn: Connection, market: string): Promise<TradeInfo[]> {
+  const sigs = (await withBackoff(() => conn.getSignaturesForAddress(new PublicKey(market), { limit: 50 }, "confirmed"))).filter((s) => !s.err);
+  for (const { signature } of sigs) {
+    if (txInfo.has(signature)) continue;
+    try {
+      txInfo.set(signature, tradeOf(await getTransactionPaced(conn, signature), signature, market));
+    } catch {
+      break; // the RPC is busy: show what is known, the next refresh continues
+    }
+  }
+  return sigs.map((s) => txInfo.get(s.signature)).filter((t): t is TradeInfo => !!t);
+}
+
+/** A market's trades, newest first, refreshed at most once a minute; a page never waits more than a few seconds. */
+async function tradesOf(d: WebDeps, market: string): Promise<TradeInfo[]> {
+  let c = tradeCache.get(market);
+  if (!c || Date.now() - c.at > 60_000) {
+    const prev = c?.last;
+    const p = readTrades(d.markets.client().conn, market).catch(() => prev ?? []);
+    c = { at: Date.now(), p, last: prev };
+    tradeCache.set(market, c);
+    const entry = c;
+    void p.then((v) => (entry.last = v));
+  }
+  const timeout = new Promise<undefined>((r) => setTimeout(() => r(undefined), 4000));
+  return (await Promise.race([c.p, timeout])) ?? c.last ?? [];
+}
+
 async function summaryOf(d: WebDeps, it: Item) {
   const spec = it.entry.spec;
   const order = nodeOrder(spec);
@@ -211,6 +270,7 @@ async function summaryOf(d: WebDeps, it: Item) {
   const paths = v ? v.statePrices.slice(0, 2 ** n).map(wad) : pathsFromForecast(order, (await d.store.round(it.entry.chainId))?.consensus ?? (await d.store.round(it.entry.chainId))?.baseline);
   const { prob } = marginals(paths, n);
   const category = categoryOf(spec);
+  const trades = it.listing ? await tradesOf(d, it.listing.address) : [];
   return {
     id: it.id,
     chainId: it.entry.chainId,
@@ -219,8 +279,8 @@ async function summaryOf(d: WebDeps, it: Item) {
     status: v ? v.status : ("awaiting" as const),
     currency: "USDC" as const,
     liquidity: v ? Number(v.b) / 1e6 : it.entry.market!.b,
-    volume: 0,
-    traders: 0,
+    volume: Math.round(trades.filter((t) => t.side !== "open").reduce((a, t) => a + t.usdc, 0) * 100) / 100,
+    traders: new Set(trades.filter((t) => t.side !== "open").map((t) => t.who)).size,
     image: IMAGES[category],
     events: order.map((node, i) => ({
       id: node.id,
@@ -232,6 +292,7 @@ async function summaryOf(d: WebDeps, it: Item) {
       settlement: settlementOf(node),
     })),
     _paths: paths,
+    _trades: trades,
   };
 }
 
@@ -255,7 +316,7 @@ async function chainViewOf(d: WebDeps, chainId: string): Promise<ChainView | und
 }
 
 async function detailOf(d: WebDeps, it: Item) {
-  const { _paths: paths, ...s } = await summaryOf(d, it);
+  const { _paths: paths, _trades: trades, ...s } = await summaryOf(d, it);
   const n = s.events.length;
   const { cond } = marginals(paths, n);
   const cv = await chainViewOf(d, it.entry.chainId);
@@ -279,10 +340,20 @@ async function detailOf(d: WebDeps, it: Item) {
       sealedAt: cv!.timeline.find((t) => t.seq === a.commitSeq)?.ts ? new Date(cv!.timeline.find((t) => t.seq === a.commitSeq)!.tsMs).toISOString() : "",
       commitSig: a.commitHash,
     })),
-    activity: (cv?.timeline ?? [])
-      .slice(-30)
-      .reverse()
-      .map((t) => ({ at: new Date(t.tsMs).toISOString(), kind: t.type === "resolution" ? "settle" : t.type === "commit" || t.type === "reveal" ? "seal" : t.type === "register" ? "open" : "trade", text: t.summary, sig: "" })),
+    activity: [
+      ...trades.map((t) => ({
+        at: t.at,
+        kind: t.side === "open" ? ("open" as const) : ("trade" as const),
+        text: t.side === "open" ? `Market opened with ${t.usdc.toFixed(2)} USDC of liquidity` : `${t.side === "buy" ? "Buy" : "Sell"} · ${t.usdc.toFixed(2)} USDC · ${t.who.slice(0, 4)}…${t.who.slice(-4)}`,
+        sig: t.sig,
+      })),
+      ...(cv?.timeline ?? [])
+        // trades come from the vault above; the topic adds sealed forecasts, reveals and settlements
+        .filter((t) => t.type === "resolution" || t.type === "commit" || t.type === "reveal")
+        .map((t) => ({ at: new Date(t.tsMs).toISOString(), kind: t.type === "resolution" ? ("settle" as const) : ("seal" as const), text: t.summary, sig: "" })),
+    ]
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .slice(0, 30),
   };
 }
 
@@ -508,7 +579,7 @@ const faucetLog = new Map<string, string>();
 
 export function createWebRoutes(d: WebDeps) {
   const get: [RegExp, (m: RegExpMatchArray, url: URL) => Promise<unknown>][] = [
-    [/^\/api\/markets$/, async () => Promise.all((await items(d)).map(async (it) => (({ _paths, ...s }) => s)(await summaryOf(d, it))))],
+    [/^\/api\/markets$/, async () => Promise.all((await items(d)).map(async (it) => (({ _paths, _trades, ...s }) => s)(await summaryOf(d, it))))],
     [/^\/api\/markets\/([A-Za-z0-9_-]{3,80})$/, async (m) => detailOf(d, await find(d, m[1]!))],
     [/^\/api\/positions\/([1-9A-HJ-NP-Za-km-z]{32,44})$/, async (m) => positionsOf(d, m[1]!)],
     [/^\/api\/policy\/([1-9A-HJ-NP-Za-km-z]{32,44})$/, async (m) => policyOf(d, m[1]!)],
