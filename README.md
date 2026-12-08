@@ -63,6 +63,10 @@ market can be shared as a Solana Action (Blink). When the API is offline the app
 - **Agent chat**: ask for advice on a goal ("I want exposure to SOL") and it finds the chain that drives it, with the
   odds now and if each earlier event happens, the AI forecast and the cost of a position; or tell it "if X then Y
   happens, buy Z" and it watches every 30 seconds. It trades from its own key inside the on-chain `AgentPolicy`.
+- **Agents for a task**: on the Agent page, create an agent with a name and a task ("buy SOL follows after a BTC
+  rally, at most 5 USDC a trade"). It gets its own Solana key, test USDC and an API key (shown once; the server keeps
+  only a hash) with a ready MCP config. Each agent's card shows its balance, caps, today's spend and the rules it
+  is watching; pick which one the chat speaks as.
 - **Pictures**: each market gets its own picture from an image model (Pollinations), drawn from its events.
 
 ## Use it from Claude, Cursor or any MCP client
@@ -70,10 +74,17 @@ market can be shared as a Solana Action (Blink). When the API is offline the app
 ```json
 {
   "mcpServers": {
-    "domino": { "url": "https://domino-prediction-market-production.up.railway.app/mcp" }
+    "domino": {
+      "url": "https://domino-prediction-market-production.up.railway.app/mcp",
+      "headers": { "Authorization": "Bearer dmn_..." }
+    }
   }
 }
 ```
+
+Without the header the read tools work (markets, quotes, advice, news). With an agent's API key from the Agent
+page, the write tools act as that agent, inside its limits. Clients that cannot send headers can use
+`/mcp/<api key>` as the URL.
 
 Tools: `list_markets`, `get_market`, `explain_market`, `quote`, `advise`, `draft_chain`, `launch_market`,
 `prepare_buy` / `prepare_sell` / `prepare_redeem` (unsigned transactions for your wallet), `buy` / `sell` (from the
@@ -89,6 +100,10 @@ oracle and relays market state. It is deployed on Railway with a volume at `/dat
 All Solana calls in the process share one paced queue (about 9 requests a second; sending and confirming
 transactions go first), so it runs on the public devnet RPC or a free provider plan. Set `SOLANA_RPC_URL` to a
 provider such as Helius for headroom.
+
+The forecasters, the news oracle and the agent chat call models on Groq. On the free plan each model has a small
+per-minute and daily token budget, so the chat moves to the next model (`CHAT_FALLBACK_MODEL`) when one is spent;
+set `CHAT_GROQ_API_KEY` to give the chat a key of its own.
 
 ## Run it
 
