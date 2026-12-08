@@ -273,7 +273,8 @@ export const TOOLS: Tool[] = [
             .filter((n) => !seenTitles.has(n.title) && !!seenTitles.add(n.title)) // the same story from several polls
             .slice(0, 5)
         : [];
-      const heard = ctx.insights ? (await ctx.insights()).filter((x) => hit(`${x.headline} ${x.take} ${x.topic ?? ""}`)).slice(0, 3) : [];
+      // Match the story and the event it was tied to, not the model's own commentary (which name-drops assets).
+      const heard = ctx.insights ? (await ctx.insights()).filter((x) => hit(`${x.headline} ${x.eventLabel ?? ""} ${x.topic ?? ""}`)).slice(0, 3) : [];
       return {
         asset: i.asset,
         markets: found,
