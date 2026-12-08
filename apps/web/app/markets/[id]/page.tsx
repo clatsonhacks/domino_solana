@@ -8,7 +8,7 @@ import { useWalletModal } from "@solana/wallet-adapter-react-ui"
 import { VersionedTransaction } from "@solana/web3.js"
 import { toast } from "sonner"
 import { useMarket, useMarkets, apiPost, API_BASE } from "@/lib/api"
-import { branches, columnsOf, parentIndex, type MarketDetail } from "@/lib/types"
+import { branches, columnsOf, parentIndex, parentLabels, type MarketDetail } from "@/lib/types"
 import { afterBuy, eventProbability, pathMask, quoteBuy } from "@/lib/lmsr"
 import { PageShell, DemoBadge } from "@/components/page-shell"
 import { pct } from "@/components/mini-chain"
@@ -149,7 +149,7 @@ function ChainView({ m, selected, onSelect }: { m: MarketDetail; selected: numbe
     <Section
       n="01"
       title={tree ? "The chain branches" : "The chain"}
-      note={tree ? "One event drives several. Tap an event to trade it; when it settles, every event that depends on it reprices." : "Tap an event to trade it. Each one moves the odds of the next."}
+      note={tree ? `One event drives several${m.events.some((x) => x.also?.length) ? ", and the branches join again" : ""}. Tap an event to trade it; when it settles, every event that depends on it reprices.` : "Tap an event to trade it. Each one moves the odds of the next."}
     >
       {/* phones: vertical list */}
       <ol className="space-y-2 md:hidden">
@@ -160,7 +160,7 @@ function ChainView({ m, selected, onSelect }: { m: MarketDetail; selected: numbe
             <li key={e.id}>
               {link && (
                 <div className="ml-5 border-l border-accent/50 py-2 pl-4 font-mono text-[12px] text-muted-foreground">
-                  If {from?.label} happens: <span className="text-foreground">{pct(link.ifHappened)}</span> · if not: {pct(link.ifNot)}
+                  If {parentLabels(m.events, i) || from?.label} {m.events[i].also?.length ? "all happen" : "happens"}: <span className="text-foreground">{pct(link.ifHappened)}</span> · if not: {pct(link.ifNot)}
                 </div>
               )}
               <button
@@ -193,7 +193,9 @@ function ChainView({ m, selected, onSelect }: { m: MarketDetail; selected: numbe
                     <div key={e.id} className="flex items-stretch">
                       {link && (
                         <div className="flex w-32 shrink-0 flex-col justify-center gap-1 px-2 text-center font-mono text-[12px] text-muted-foreground">
-                          <span className="truncate text-foreground/60" title={m.events[par[i]].label}>after {m.events[par[i]].label}</span>
+                          <span className="line-clamp-2 text-foreground/60" title={parentLabels(m.events, i)}>
+                            {e.also?.length ? "if both" : "after"} {parentLabels(m.events, i)}
+                          </span>
                           <span className="text-foreground/80">if yes → {pct(link.ifHappened)}</span>
                           <span className="h-px w-full bg-gradient-to-r from-border via-accent/60 to-border" />
                           <span>if not → {pct(link.ifNot)}</span>
@@ -284,6 +286,13 @@ function Paths({ m }: { m: MarketDetail }) {
 
 function Forecasts({ m }: { m: MarketDetail }) {
   const label = (id: string) => m.events.find((e) => e.id === id)?.label
+  /** "BTC ↑ happens", or "ETH ↑ and SOL ↑ happen" where branches join. */
+  const cause = (to: string) => {
+    const l = m.links.find((x) => x.to === to)
+    if (!l?.from) return "previous happens"
+    const ids = [l.from, ...(l.also ?? [])]
+    return `${ids.map(label).join(" and ")} ${ids.length > 1 ? "happen" : "happens"}`
+  }
   const skill = (s: number | null) => (s === null ? "—" : `${s > 0 ? "+" : ""}${s.toFixed(3)}`)
   const skillColor = (s: number | null) => ((s ?? 0) > 0 ? "text-emerald-400" : (s ?? 0) < 0 ? "text-red-400" : "text-muted-foreground")
   return (
@@ -295,7 +304,7 @@ function Forecasts({ m }: { m: MarketDetail }) {
               <th className="pb-3 font-normal">Agent</th>
               <th className="pb-3 font-normal">{m.events[0].label}</th>
               {m.links.map((l) => (
-                <th key={l.to} className="pb-3 font-normal">{label(l.to)} if {l.from ? label(l.from) : "previous"} happens</th>
+                <th key={l.to} className="pb-3 font-normal">{label(l.to)} if {cause(l.to)}</th>
               ))}
               <th className="pb-3 text-right font-normal" title="Positive means it beat the baseline">Score</th>
             </tr>
@@ -332,7 +341,7 @@ function Forecasts({ m }: { m: MarketDetail }) {
               </div>
               {f.links.map((l) => (
                 <div key={l.to} className="flex justify-between gap-3">
-                  <dt className="text-muted-foreground">{label(l.to)} if {m.links.find((x) => x.to === l.to)?.from ? label(m.links.find((x) => x.to === l.to)!.from!) : "previous"} happens</dt>
+                  <dt className="text-muted-foreground">{label(l.to)} if {cause(l.to)}</dt>
                   <dd>{pct(l.ifHappened)}</dd>
                 </div>
               ))}

@@ -5,6 +5,8 @@ export interface ChainEvent {
   label: string
   /** Event this one depends on; null for the first. A chain can branch: one event may drive several. */
   parent?: string | null
+  /** Further events it depends on, where branches join again: its link reads "if all of them happened". */
+  also?: string[]
   /** Current probability, 0..1. */
   probability: number
   /** null = still open. */
@@ -19,6 +21,8 @@ export interface Link {
   to: string
   /** Event it depends on (older API: the previous event). */
   from?: string
+  /** Further events the link is conditioned on (all must happen). */
+  also?: string[]
   ifHappened: number
   ifNot: number
 }
@@ -121,13 +125,23 @@ export const parentIndex = (events: ChainEvent[]) =>
   })
 
 /** True when some event depends on an earlier one than the event just before it: the chain branches. */
-export const branches = (events: ChainEvent[]) => parentIndex(events).some((j, i) => i > 0 && j !== i - 1)
+export const branches = (events: ChainEvent[]) => parentIndex(events).some((j, i) => i > 0 && j !== i - 1) || events.some((e) => e.also?.length)
+
+/** Labels of every event an event depends on, joined for display ("ETH ↑ and SOL ↑"). */
+export const parentLabels = (events: ChainEvent[], i: number) => {
+  const j = parentIndex(events)[i]
+  if (j < 0) return ""
+  return [events[j].label, ...(events[i].also ?? []).map((id) => events.find((e) => e.id === id)?.label ?? id)].join(" and ")
+}
 
 /** Events grouped by depth (steps from the first event), for drawing a branching chain column by column. */
 export function columnsOf(events: ChainEvent[]): number[][] {
   const par = parentIndex(events)
   const depth: number[] = []
-  par.forEach((j, i) => (depth[i] = j < 0 ? 0 : depth[j] + 1))
+  par.forEach((j, i) => {
+    const extra = (events[i].also ?? []).map((id) => events.findIndex((e) => e.id === id)).filter((k) => k >= 0 && k < i)
+    depth[i] = j < 0 ? 0 : Math.max(depth[j], ...extra.map((k) => depth[k])) + 1
+  })
   const cols: number[][] = []
   depth.forEach((d, i) => (cols[d] ??= []).push(i))
   return cols
