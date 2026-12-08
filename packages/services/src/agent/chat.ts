@@ -56,7 +56,7 @@ settles yes", "buy if its odds fall below <x>%", "buy when the news mentions <wo
 On yes, call set_scenario and confirm in one line what you will watch, that you check it every 30 seconds, and that
 it will act inside the account limits.
 When nothing covers the asset, say so; if it is a readable price (BTC, ETH, SOL, gold, USD/JPY, EUR/USD), offer to draft
-a market on it, and offer a news scenario so you act when the story breaks. Today is ${new Date().toISOString().slice(0, 10)} (UTC).`;
+a market on it on the Create page, and offer a news scenario so you act when the story breaks. Today is ${new Date().toISOString().slice(0, 10)} (UTC).`;
 
 /** Extra instructions on the Create page: turn the user's question into a chain and launch it. */
 const CREATE_MODE = `The user is on the Create page. Help them turn their question into a market:
@@ -77,6 +77,20 @@ type ApiMessage =
 
 /** Tools for wallets that sign in the browser or an MCP client; the chat trades from the agent's own key. */
 const NOT_IN_CHAT = new Set(["prepare_buy", "prepare_sell", "prepare_redeem", "wallet"]);
+/** Only the Create page drafts and launches markets. */
+const CREATE_ONLY = new Set(["draft_chain", "launch_market"]);
+/**
+ * Tool schemas without what the model does not need: JSON-schema boilerplate, address patterns, and the event-format
+ * note repeated on every tool (the system prompt explains it once). Every model step resends these.
+ */
+const slimSchema = (schema: unknown) =>
+  JSON.parse(
+    JSON.stringify(schema, function (this: Record<string, unknown>, k, v) {
+      if (k === "$schema" || k === "pattern" || (k === "additionalProperties" && v === false)) return undefined;
+      if (k === "description" && typeof v === "string" && this.type === "object" && "propertyNames" in this) return undefined;
+      return v;
+    }),
+  ) as Record<string, unknown>;
 /** Fields the model never needs (links and constants): dropping them keeps each step small. */
 const DROP_KEYS = new Set(["url", "topicUrl", "network", "currency", "chainId"]);
 const compact = (x: unknown) => JSON.stringify(x, (k, v) => (DROP_KEYS.has(k) ? undefined : typeof v === "bigint" ? v.toString() : v));
@@ -103,8 +117,8 @@ async function marketBrief(ctx: ToolContext): Promise<string> {
   if (!r?.ok || !Array.isArray(r.result)) return "";
   const lines = (r.result as { market: string; title: string; status: string; events: { id: string; probability: number | null; resolved: boolean | null }[] }[])
     .filter((m) => m.status !== "settled" && m.status !== "cancelled")
-    .slice(0, 20)
-    .map((m) => `- ${m.title} [${m.status}] market=${m.market}: ${m.events.map((e) => `${e.id} ${e.resolved === null ? `${e.probability ?? "?"}%` : e.resolved ? "YES" : "NO"}`).join(", ")}`);
+    .slice(0, 12)
+    .map((m) => `- ${m.title}${m.status === "open" ? "" : ` (${m.status})`} ${m.market}: ${m.events.map((e) => `${e.id} ${e.resolved === null ? `${Math.round(e.probability ?? 0)}%` : e.resolved ? "YES" : "NO"}`).join(", ")}`);
   return lines.length ? `\n\nMarkets right now (event ids and odds; call get_market or quote for details, list_markets only for settled ones):\n${lines.join("\n")}` : "";
 }
 
@@ -119,8 +133,8 @@ export async function agentChat(
   const now = opts.now ?? Date.now;
   const models = opts.model ? [opts.model] : chatModels();
   const tools = toolSchemas()
-    .filter((t) => !NOT_IN_CHAT.has(t.name))
-    .map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
+    .filter((t) => !NOT_IN_CHAT.has(t.name) && (opts.mode === "create" || !CREATE_ONLY.has(t.name)))
+    .map((t) => ({ type: "function" as const, function: { name: t.name, description: t.description, parameters: slimSchema(t.inputSchema) } }));
   const messages: ApiMessage[] = [
     {
       role: "system",
@@ -132,7 +146,7 @@ export async function agentChat(
     ...history.slice(-20).map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }) as ApiMessage),
   ];
   const steps: ChatStep[] = [];
-  const deadline = now() + 50_000;
+  const deadline = now() + 40_000;
 
   for (let turn = 0; turn < (opts.maxSteps ?? 8); turn++) {
     let res: Response | undefined;
