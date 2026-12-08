@@ -109,7 +109,7 @@ export default function OraclePage() {
           {!loading && headlines.length === 0 && (
             <p className="border border-dashed border-border p-4 font-mono text-[11px] text-muted-foreground">No headlines captured in the last poll. The next one is within 10 minutes.</p>
           )}
-          <ul className="divide-y divide-border/40 border-y border-border/40">
+          <ul className="divide-y divide-border/40 border-y border-border/60">
             {headlines.map((h) => (
               <li key={h.title} className="py-4">
                 <div className="font-mono text-[9px] uppercase tracking-widest text-muted-foreground">

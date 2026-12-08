@@ -146,7 +146,7 @@ function Positions({ pos }: { pos: Position[] }) {
             {pos.map((p, i) => {
               const pnl = p.shares * (p.price - p.avgPrice)
               return (
-                <tr key={i} className="border-t border-border/40">
+                <tr key={i} className="border-t border-border/60">
                   <td className="py-4 pr-4">
                     <Link href={`/markets/${p.marketId}`} className="text-foreground hover:text-accent">
                       {p.title}

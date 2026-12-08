@@ -34,7 +34,7 @@ export function SiteHeader() {
   const active = (href: string) => path?.startsWith(href)
 
   return (
-    <header className="fixed inset-x-0 top-0 z-40 border-b border-border/40 bg-background/85 backdrop-blur-sm">
+    <header className="fixed inset-x-0 top-0 z-40 border-b border-border/60 bg-background/85 backdrop-blur-sm">
       <div className="flex h-14 items-center gap-6 pl-4 pr-4 md:pl-28 md:pr-12">
         <Logo />
         <nav className="hidden items-center gap-6 md:flex">
@@ -79,13 +79,13 @@ export function SiteHeader() {
       </div>
 
       {open && (
-        <nav className="border-t border-border/40 bg-background md:hidden">
+        <nav className="border-t border-border/60 bg-background md:hidden">
           {[...NAV, { href: "/create", label: "+ Create market" }].map((n) => (
             <Link
               key={n.href}
               href={n.href}
               className={cn(
-                "flex items-center justify-between border-b border-border/30 px-5 py-4 font-mono text-xs uppercase tracking-widest",
+                "flex items-center justify-between border-b border-border/50 px-5 py-4 font-mono text-xs uppercase tracking-widest",
                 active(n.href) ? "text-accent" : "text-foreground",
               )}
             >

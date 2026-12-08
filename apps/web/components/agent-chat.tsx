@@ -141,21 +141,31 @@ export function AgentChat({ compact = false, initial = [] }: { compact?: boolean
             </button>
           ))}
         </div>
+        <label htmlFor={compact ? "agent-input-compact" : "agent-input"} className="mb-2 block font-mono text-[10px] uppercase tracking-[0.25em] text-foreground/80">
+          Message the agent
+        </label>
         <form
           onSubmit={(e) => {
             e.preventDefault()
             send(input)
           }}
-          className="flex border border-border focus-within:border-accent"
+          className="flex items-center border-2 border-foreground/25 bg-secondary/50 transition-colors hover:border-foreground/40 focus-within:border-accent focus-within:bg-secondary/80"
         >
+          <span aria-hidden className="pl-4 font-mono text-sm text-accent">›</span>
           <input
+            id={compact ? "agent-input-compact" : "agent-input"}
             value={input}
+            autoFocus={!compact}
+            autoComplete="off"
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask the agent…"
-            className="min-w-0 flex-1 bg-transparent px-4 py-3 font-mono text-xs placeholder:text-muted-foreground/60 focus:outline-none"
+            placeholder="Type a question or an instruction, then press Enter"
+            className="min-w-0 flex-1 bg-transparent px-3 py-3.5 font-mono text-[13px] text-foreground caret-accent placeholder:text-muted-foreground focus:outline-none"
           />
-          <button disabled={busy || !input.trim()} className="bg-accent px-5 font-mono text-[10px] uppercase tracking-widest text-accent-foreground disabled:opacity-50">
-            Send
+          <button
+            disabled={busy || !input.trim()}
+            className="m-1.5 flex items-center gap-2 bg-accent px-5 py-2.5 font-mono text-[10px] uppercase tracking-widest text-accent-foreground disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Send <span aria-hidden>↵</span>
           </button>
         </form>
       </div>

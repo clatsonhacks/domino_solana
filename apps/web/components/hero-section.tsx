@@ -85,7 +85,7 @@ export function HeroSection() {
         </div>
 
         <div className="relative">
-          <div className="absolute -inset-6 border border-border/30 pointer-events-none" aria-hidden="true" />
+          <div className="absolute -inset-6 border border-border/50 pointer-events-none" aria-hidden="true" />
           <span className="absolute -top-9 left-0 font-mono text-[10px] uppercase tracking-[0.3em] text-accent">
             Live chain / repricing
           </span>

@@ -215,7 +215,7 @@ function Paths({ m }: { m: MarketDetail }) {
       <div className="space-y-2">
         {top.map((p) => (
           <div key={p.path} className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-3">
-            <div className="relative min-h-8 border border-border/40">
+            <div className="relative min-h-8 border border-border/60">
               <div className="absolute inset-y-0 left-0 bg-accent/20" style={{ width: `${Math.max(1, p.probability * 100)}%` }} />
               <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 font-mono text-[11px]">
                 {p.path.split("").map((b, i) => (
@@ -254,7 +254,7 @@ function Forecasts({ m }: { m: MarketDetail }) {
           </thead>
           <tbody>
             {m.forecasts.map((f) => (
-              <tr key={f.agent} className="border-t border-border/40">
+              <tr key={f.agent} className="border-t border-border/60">
                 <td className="py-3 pr-4">
                   <div className="text-foreground">{f.agent}</div>
                   <div className="text-[9px] uppercase tracking-widest text-muted-foreground">{f.role}</div>
