@@ -21,6 +21,16 @@ const ofKind = (m: MarketSummary, k: Kind) => k === "all" || (k === "chains" ? m
 /** Open markets first, then the longest chains (the point of Domino), then the rest as listed. */
 const rank = (m: MarketSummary) => (m.status === "open" ? 0 : m.status === "awaiting" ? 50 : 100) - m.events.length
 
+type Sort = "featured" | "closing" | "volume" | "traders"
+/** Next moment something in the market settles (open events only); far future when nothing is left. */
+const nextClose = (m: MarketSummary) => Math.min(...m.events.filter((e) => e.resolved === null).map((e) => Date.parse(e.windowEnd)), Number.MAX_SAFE_INTEGER)
+const SORTS: { id: Sort; label: string; by: (a: MarketSummary, b: MarketSummary) => number }[] = [
+  { id: "featured", label: "Featured", by: (a, b) => rank(a) - rank(b) },
+  { id: "closing", label: "Closing soon", by: (a, b) => (a.status === "open" ? 0 : 1) - (b.status === "open" ? 0 : 1) || nextClose(a) - nextClose(b) },
+  { id: "volume", label: "Most traded", by: (a, b) => b.volume - a.volume },
+  { id: "traders", label: "Most traders", by: (a, b) => b.traders - a.traders },
+]
+
 /** Markets in one series (same chain, different time windows) are shown as one group. */
 function groupBySeries(list: MarketSummary[]): MarketSummary[][] {
   const groups: MarketSummary[][] = []
@@ -45,9 +55,9 @@ function Row({ group, n }: { group: MarketSummary[]; n: number }) {
   const [i, setI] = useState(0)
   const m = group[i]
   return (
-    <div className="group grid grid-cols-1 gap-5 border-b border-border/50 py-7 md:grid-cols-[3rem_9rem_minmax(0,1.2fr)_minmax(0,1fr)_10rem] md:items-center">
+    <div className="group grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-x-4 gap-y-4 border-b border-border/50 py-5 md:gap-5 md:py-7 md:grid-cols-[3rem_9rem_minmax(0,1.2fr)_minmax(0,1fr)_10rem] md:items-center">
       <span className="hidden font-mono text-[12px] uppercase tracking-[0.3em] text-muted-foreground md:block">No.{String(n).padStart(2, "0")}</span>
-      <Link href={`/markets/${m.id}`} className="relative block aspect-[16/9] overflow-hidden border border-border/60 md:aspect-[4/3]">
+      <Link href={`/markets/${m.id}`} className="relative block aspect-square overflow-hidden rounded-md border border-border/60 md:aspect-[4/3] md:rounded-none">
         {m.image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={imageSrc(m.image)} alt="" loading="lazy" onError={fallbackImage(m.category, m.id)} className="h-full w-full object-cover opacity-80 grayscale-[30%] transition duration-500 group-hover:scale-105 group-hover:opacity-100" />
@@ -60,7 +70,7 @@ function Row({ group, n }: { group: MarketSummary[]; n: number }) {
           {m.category} · {m.events.length} events · {2 ** m.events.length} paths
         </span>
         <Link href={`/markets/${m.id}`}>
-          <h2 className="mt-2 font-display text-3xl leading-none tracking-tight transition-colors hover:text-accent md:text-4xl">{m.title}</h2>
+          <h2 className="mt-1.5 font-display text-2xl leading-none tracking-tight transition-colors hover:text-accent md:mt-2 md:text-4xl">{m.title}</h2>
         </Link>
         {group.length > 1 && m.series && (
           <div className="mt-3">
@@ -84,10 +94,12 @@ function Row({ group, n }: { group: MarketSummary[]; n: number }) {
           </div>
         )}
       </div>
-      <Link href={`/markets/${m.id}`} className="overflow-x-auto">
+      <Link href={`/markets/${m.id}`} className="col-span-2 overflow-x-auto md:col-span-1">
         <MiniChain events={m.events} />
       </Link>
-      <Stats m={m} />
+      <div className="col-span-2 md:col-span-1">
+        <Stats m={m} />
+      </div>
     </div>
   )
 }
@@ -97,6 +109,7 @@ export default function MarketsPage() {
   const [cat, setCat] = useState<Category | "all">("all")
   const [kind, setKind] = useState<Kind>("all")
   const [q, setQ] = useState("")
+  const [sort, setSort] = useState<Sort>("featured")
   const all = data?.data ?? []
   const match = (m: MarketSummary) => !q || `${m.title} ${m.events.map((e) => e.label).join(" ")}`.toLowerCase().includes(q.toLowerCase())
   const groups = useMemo(
@@ -105,11 +118,11 @@ export default function MarketsPage() {
         all
           .filter((m) => (cat === "all" || m.category === cat) && ofKind(m, kind) && match(m))
           .map((m, i) => ({ m, i }))
-          .sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i)
+          .sort((a, b) => SORTS.find((o) => o.id === sort)!.by(a.m, b.m) || rank(a.m) - rank(b.m) || a.i - b.i)
           .map((x) => x.m),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, cat, kind, q],
+    [data, cat, kind, q, sort],
   )
   const count = (c: Category | "all", k: Kind) => all.filter((m) => (c === "all" || m.category === c) && ofKind(m, k) && match(m)).length
 
@@ -123,10 +136,34 @@ export default function MarketsPage() {
         </div>
       }
     >
-      {/* Stays under the header while you scroll, so switching never means scrolling back up. */}
-      <div className="sticky top-[4.25rem] z-30 -mx-6 mb-8 border-b border-border/60 bg-background/90 px-6 py-3 backdrop-blur-md md:-mx-4 md:px-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex rounded-full border border-border bg-secondary/40 p-1" role="tablist" aria-label="Market type">
+      {/* Stays under the header while you scroll: search and sort on one line, the filters in one scrolling row. */}
+      <div className="sticky top-16 z-30 -mx-5 mb-6 border-b border-border/60 bg-background/90 px-5 py-2.5 backdrop-blur-md md:-mx-4 md:px-4">
+        <div className="flex items-center gap-2">
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            type="search"
+            placeholder="Search markets"
+            className="min-w-0 flex-1 rounded-full border-2 border-border bg-secondary/40 px-4 py-2 font-mono text-[13px] placeholder:text-muted-foreground focus:border-accent focus:outline-none md:max-w-sm"
+          />
+          <label className="relative flex shrink-0 items-center">
+            <span className="sr-only">Sort markets</span>
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+              className="appearance-none rounded-full border-2 border-border bg-secondary/40 py-2 pl-3.5 pr-8 font-mono text-[13px] uppercase tracking-wider text-foreground focus:border-accent focus:outline-none"
+            >
+              {SORTS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <span aria-hidden className="pointer-events-none absolute right-3.5 text-[12px] text-muted-foreground">⇅</span>
+          </label>
+        </div>
+        <div className="-mx-5 mt-2.5 flex items-center gap-2 overflow-x-auto px-5 pb-0.5 [scrollbar-width:none] md:-mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
+          <div className="inline-flex shrink-0 rounded-full border border-border bg-secondary/40 p-0.5" role="tablist" aria-label="Market type">
             {KINDS.map((k) => (
               <button
                 key={k.id}
@@ -134,36 +171,27 @@ export default function MarketsPage() {
                 aria-selected={kind === k.id}
                 onClick={() => setKind(k.id)}
                 className={cn(
-                  "rounded-full px-4 py-2 font-mono text-[13px] uppercase tracking-wider transition-colors",
+                  "whitespace-nowrap rounded-full px-3 py-1.5 font-mono text-[12px] uppercase tracking-wider transition-colors",
                   kind === k.id ? "bg-accent text-white" : "text-foreground/75 hover:text-foreground",
                 )}
               >
-                {k.label} <span className={cn("ml-1 text-[12px]", kind === k.id ? "text-white/80" : "text-muted-foreground")}>{count(cat, k.id)}</span>
+                {k.label} <span className={cn("ml-0.5 text-[11px]", kind === k.id ? "text-white/80" : "text-muted-foreground")}>{count(cat, k.id)}</span>
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap gap-2">
-            {CATS.map((c) => (
-              <button
-                key={c}
-                onClick={() => setCat(c)}
-                className={cn(
-                  "rounded-full border px-4 py-2 font-mono text-[13px] uppercase tracking-wider transition-colors",
-                  cat === c ? "border-accent bg-accent/10 text-accent" : "border-border text-foreground/75 hover:border-foreground/40 hover:text-foreground",
-                )}
-              >
-                {c} <span className="ml-1 text-[12px] text-muted-foreground">{count(c, kind)}</span>
-              </button>
-            ))}
-          </div>
-          <div className="ml-auto flex w-full gap-2 md:w-auto">
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search: SOL, Fed, Arsenal…"
-              className="min-w-0 flex-1 rounded-full border-2 border-border bg-secondary/40 px-4 py-2 font-mono text-[13px] placeholder:text-muted-foreground focus:border-accent focus:outline-none md:w-72"
-            />
-          </div>
+          <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
+          {CATS.map((c) => (
+            <button
+              key={c}
+              onClick={() => setCat(c)}
+              className={cn(
+                "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 font-mono text-[12px] uppercase tracking-wider transition-colors",
+                cat === c ? "border-accent bg-accent/10 text-accent" : "border-border text-foreground/75 hover:border-foreground/40 hover:text-foreground",
+              )}
+            >
+              {c} <span className="ml-0.5 text-[11px] text-muted-foreground">{count(c, kind)}</span>
+            </button>
+          ))}
         </div>
       </div>
 
