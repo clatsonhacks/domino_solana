@@ -204,8 +204,26 @@ interface Item {
   listing?: MarketListing;
 }
 
+/** The on-chain market list, shared for a few seconds; when the RPC refuses (rate limits), the last good list is used. */
+let listCache: { at: number; p: Promise<MarketListing[]>; last?: MarketListing[] } | undefined;
+async function marketList(d: WebDeps): Promise<MarketListing[]> {
+  if (!listCache || Date.now() - listCache.at > 10_000) {
+    const prev = listCache?.last;
+    const p = withBackoff(() => d.markets.list(), 3, 700);
+    listCache = { at: Date.now(), p, last: prev };
+    p.then((l) => { if (listCache?.p === p) listCache.last = l; }).catch(() => { if (listCache?.p === p) listCache.at = 0; });
+  }
+  const c = listCache;
+  try {
+    return await c.p;
+  } catch (e) {
+    if (c.last) return c.last;
+    throw e;
+  }
+}
+
 async function items(d: WebDeps): Promise<Item[]> {
-  const [listings, chains] = await Promise.all([d.markets.list(), d.store.chains()]);
+  const [listings, chains] = await Promise.all([marketList(d), d.store.chains()]);
   const out: Item[] = [];
   for (const entry of chains as Item["entry"][]) {
     if (!entry.market) continue;
@@ -424,7 +442,8 @@ async function oracleFeed(d: WebDeps) {
     records.push({ at: r.at, eventId: r.nodeId, label: node?.label ?? r.question, kind: "news", outcome: res?.status === "resolved" ? !!res.happened : null, detail: res?.detail ?? `${r.captures} captures, ${r.readers} readers`, sources: [], recordHash: r.recordHash, sig: "" });
   }
   // Pyth settlements come from the topic logs of chains with markets.
-  for (const it of (await items(d)).slice(0, 20)) {
+  const all = await items(d).catch(() => [] as Item[]);
+  for (const it of all.slice(0, 20)) {
     try {
       const v = await chainViewOf(d, it.entry.chainId);
       if (!v) continue;
@@ -438,12 +457,22 @@ async function oracleFeed(d: WebDeps) {
     }
   }
   records.sort((a, b) => String((b as { at: string }).at).localeCompare(String((a as { at: string }).at)));
+  // What settles next, so the page says when the first verdicts land.
+  const now = Date.now();
+  const upcoming = all
+    .flatMap((it) =>
+      it.entry.spec.nodes
+        .filter((n) => Date.parse(n.window.end) > now)
+        .map((n) => ({ at: n.window.end, label: n.label, kind: n.source.kind === "pyth_move" ? "pyth" : "news", market: it.entry.spec.title })),
+    )
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .slice(0, 8);
   const caps = d.news ? await d.news.store.captures().catch(() => []) : [];
   const headlines = caps
     .slice(-25)
     .reverse()
     .map((c) => ({ at: c.firstSeenAt, source: c.sourceId, title: c.title, touches: [] }));
-  return { records: records.slice(0, 50), headlines };
+  return { records: records.slice(0, 50), upcoming, headlines };
 }
 
 // ------------------------------------------------------------------ transactions
