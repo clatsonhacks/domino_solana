@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { Domino } from "./domino.js";
 import { agentSummaries, chainView, type ChainView } from "./readmodel.js";
 import type { DataStore } from "./store.js";
+import { createWebRoutes } from "./web.js";
 
 export interface ApiDeps {
   domino: Domino;
@@ -78,7 +79,10 @@ export function createApi(deps: ApiDeps) {
     lastSeq: v.timeline.at(-1)?.seq ?? 0,
   });
 
+  const web = deps.markets ? createWebRoutes({ markets: deps.markets, store: deps.store, agent: deps.agent, news: deps.news, view, log: deps.log }) : undefined;
+
   const routes: [RegExp, (m: RegExpMatchArray, url: URL) => Promise<unknown>][] = [
+    ...(web?.get ?? []),
     [/^\/api\/health$/, async () => ({ ok: true, network: deps.network, registryTopic: deps.registryTopic })],
     [/^\/api\/chains$/, async () => (await allViews()).map(listItem)],
     [/^\/api\/chains\/([a-z0-9_-]+)$/, async (m) => view(m[1]!)],
@@ -143,7 +147,11 @@ export function createApi(deps: ApiDeps) {
   async function handle(req: IncomingMessage, res: ServerResponse) {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, Accept-Encoding");
+    // Solana Actions (Blinks) clients read these.
+    res.setHeader("Access-Control-Expose-Headers", "X-Action-Version, X-Blockchain-Ids");
+    res.setHeader("X-Action-Version", "2.4");
+    res.setHeader("X-Blockchain-Ids", "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1");
     if (req.method === "OPTIONS") return void res.writeHead(204).end();
     const url = new URL(req.url ?? "/", "http://localhost");
     // One public port on hosts like Railway: /mcp is passed through to the MCP server in the same container.
@@ -152,6 +160,10 @@ export function createApi(deps: ApiDeps) {
     if (req.method !== "GET") return void res.writeHead(405).end();
 
     if (url.pathname === "/api/stream") return stream(res);
+    if (url.pathname === "/actions.json") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return void res.end(JSON.stringify({ rules: [{ pathPattern: "/api/actions/**", apiPath: "/api/actions/**" }] }));
+    }
 
     for (const [re, fn] of routes) {
       const m = url.pathname.match(re);
@@ -229,6 +241,10 @@ export function createApi(deps: ApiDeps) {
     try {
       // awaited, so an error in an agent route lands in the catch below instead of crashing the process
       if (url.pathname.startsWith("/api/agent/")) return await agentPost(req, url, body, send);
+      if (web) {
+        const r = await web.post(url.pathname, body, url);
+        if (r !== undefined) return send(200, r);
+      }
       if (url.pathname === "/api/markets/draft") {
         return send(200, await deps.markets!.draft(body as never));
       }
@@ -239,7 +255,7 @@ export function createApi(deps: ApiDeps) {
       }
       return send(404, { error: "not found" });
     } catch (e) {
-      return send(400, { error: (e as Error).message });
+      return send((e as { status?: number }).status ?? 400, { error: (e as Error).message });
     }
   }
 

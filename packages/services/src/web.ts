@@ -1,0 +1,568 @@
+import { PYTH_FEEDS, type ChainForecast, type ChainSpec } from "@domino/core";
+import {
+  ataOf,
+  createAtaIdempotentIx,
+  createPolicyIx,
+  escrowPda,
+  nodeOrder,
+  policyPda,
+  toUnits,
+  transferIx,
+  updatePolicyIx,
+  withdrawEscrowIx,
+  WAD,
+  type MarketsClient,
+  type MarketView,
+} from "@domino/markets";
+import { PublicKey, type TransactionInstruction } from "@solana/web3.js";
+import type { AgentRuntime } from "./agent/runtime.js";
+import { categoryOf } from "./category.js";
+import type { MarketListing, MarketOps } from "./marketops.js";
+import type { NewsOracle } from "./newsoracle.js";
+import type { ChainView } from "./readmodel.js";
+import type { ChainEntry, DataStore } from "./store.js";
+
+/**
+ * The web app's API: market cards and pages, wallet positions and agent policies, the oracle feed,
+ * market proposals, and unsigned v0 transactions for the user's wallet to sign (buy, sell, redeem,
+ * agent policy). Everything that moves funds is signed by the user's wallet, never by this server,
+ * except the devnet test-USDC faucet.
+ */
+
+export interface WebDeps {
+  markets: MarketOps;
+  store: DataStore;
+  agent?: AgentRuntime;
+  news?: NewsOracle;
+  view(chainId: string): Promise<ChainView>;
+  log?: (m: string) => void;
+}
+
+const base58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const HOUR = 3_600_000;
+/** Test USDC per faucet claim, and claims per address per UTC day. */
+const FAUCET_USDC = Number(process.env.FAUCET_USDC ?? 1000);
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+const bad = (m: string) => new HttpError(400, m);
+const pk = (s: unknown, what: string) => {
+  if (typeof s !== "string" || !base58.test(s)) throw bad(`${what} must be a Solana address`);
+  return new PublicKey(s);
+};
+const num = (x: unknown, what: string, min = 0) => {
+  const n = Number(x);
+  if (!Number.isFinite(n) || n <= min) throw bad(`${what} must be a number above ${min}`);
+  return n;
+};
+const wad = (x: bigint) => Number((x * 1_000_000n) / WAD) / 1_000_000;
+
+// ------------------------------------------------------------------ chain spec from the Create page
+
+interface WebEvent {
+  label: string;
+  windowStart: string;
+  windowEnd: string;
+  settlement: { kind: "pyth"; feed: string; rule: string } | { kind: "news"; rule: string };
+}
+interface WebSpec {
+  title: string;
+  category?: string;
+  events: WebEvent[];
+}
+
+const slug = (s: string, max = 24) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, max) || "event";
+
+const STOP = new Set(["will", "the", "that", "this", "with", "from", "into", "than", "then", "does", "within", "window", "official", "sources", "confirm", "news", "oracle", "before", "after"]);
+const keywords = (s: string) => [...new Set(s.replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((w) => w.length >= 4 && !STOP.has(w.toLowerCase())))].slice(0, 6);
+
+/** The Create page's market (one event or a chain) as a chain spec the forecasters and the program take. */
+export function chainSpecOf(w: WebSpec, now = Date.now()): ChainSpec {
+  if (!w || typeof w.title !== "string" || !w.title.trim()) throw bad("a market needs a title");
+  if (!Array.isArray(w.events) || w.events.length < 1 || w.events.length > 6) throw bad("a market has 1 to 6 events");
+  const ids = new Set<string>();
+  const nodes = w.events.map((e, i) => {
+    const start = Date.parse(e.windowStart);
+    const end = Date.parse(e.windowEnd);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) throw bad(`event ${i + 1}: the window must end after it starts`);
+    if (!e.label?.trim()) throw bad(`event ${i + 1} needs a label`);
+    let id = slug(e.label);
+    while (ids.has(id)) id = `${id}_${i}`;
+    ids.add(id);
+    const parent = i === 0 ? null : [...ids][i - 1]!;
+    const s = e.settlement;
+    let source: ChainSpec["nodes"][number]["source"] | undefined;
+    if (s?.kind === "pyth") {
+      const feedId = (PYTH_FEEDS as Record<string, string>)[s.feed];
+      const pct = /(\d+(?:\.\d+)?)%\s*of window start/.exec(s.rule);
+      if (feedId && pct) {
+        const v = Math.abs(Number(pct[1]) - 100);
+        if (v > 0) source = { kind: "pyth_move", feedId, symbol: s.feed, direction: /≥|>=/.test(s.rule) ? "up" : "down", threshold: { unit: "pct", value: +v.toFixed(4) }, maxConfidenceRatio: 0.005 };
+      }
+    }
+    if (!source) {
+      const yesIf = s?.rule && s.rule.length >= 10 ? s.rule : `Official sources confirm: ${e.label}`;
+      const words = keywords(e.label);
+      const topics = words.length ? words : [e.label.slice(0, 40)];
+      source = { kind: "judgment", question: e.label.endsWith("?") ? e.label : `${e.label}?`, resolversRequired: 2, news: { yesIf, mustMention: topics, topics, primary: [], minIndependent: 2, noByAbsence: true, correctionWindowMin: 60, giveUpHours: 24 } };
+    }
+    const prev = i === 0 ? undefined : w.events[i - 1]!;
+    return {
+      id,
+      label: e.label.trim(),
+      parent,
+      linkType: prev ? `${slug(prev.label, 12)}->${slug(e.label, 12)}` : `root:${slug(e.label, 12)}`,
+      source,
+      window: { start: new Date(start).toISOString(), end: new Date(end).toISOString() },
+    };
+  });
+  // Forecasts are sealed before the first window opens; the market opens once they are in.
+  const first = Date.parse(nodes[0]!.window.start);
+  if (first < now + 10 * 60_000) throw bad("the first event must start at least 10 minutes from now, so the forecasters can price it first");
+  return {
+    id: `${slug(w.title, 40)}-${now.toString(36)}`,
+    title: w.title.trim().slice(0, 120),
+    commitDeadline: new Date(first).toISOString(),
+    nodes,
+  } as ChainSpec;
+}
+
+// ------------------------------------------------------------------ views
+
+/** Bit string of a state, event 0 first ("101" = e0 yes, e1 no, e2 yes). */
+const pathOf = (state: number, n: number) => Array.from({ length: n }, (_, i) => ((state >> i) & 1 ? "1" : "0")).join("");
+
+/** Path probabilities implied by a forecast (root, then each link given the previous event). */
+function pathsFromForecast(order: { id: string }[], f: ChainForecast | undefined): number[] {
+  const n = order.length;
+  return Array.from({ length: 2 ** n }, (_, s) => {
+    let p = 1;
+    for (let i = 0; i < n; i++) {
+      const yes = (s >> i) & 1;
+      const q = i === 0 ? f?.root.p ?? 0.5 : (s >> (i - 1)) & 1 ? f?.links[order[i]!.id]?.pGivenParent ?? 0.5 : f?.links[order[i]!.id]?.pGivenNotParent ?? 0.5;
+      p *= yes ? q : 1 - q;
+    }
+    return p;
+  });
+}
+
+function marginals(paths: number[], n: number) {
+  const prob = (i: number) => paths.reduce((a, p, s) => a + ((s >> i) & 1 ? p : 0), 0);
+  const cond = (i: number, parentYes: boolean) => {
+    let both = 0;
+    let par = 0;
+    paths.forEach((p, s) => {
+      if ((((s >> (i - 1)) & 1) === 1) !== parentYes) return;
+      par += p;
+      if ((s >> i) & 1) both += p;
+    });
+    return par > 0 ? both / par : 0;
+  };
+  return { prob, cond };
+}
+
+function settlementOf(node: ChainSpec["nodes"][number]) {
+  const s = node.source;
+  if (s.kind === "pyth_move") {
+    const t = s.threshold.unit === "pct" ? `${s.direction === "up" ? "≥" : "≤"} ${+(100 + (s.direction === "up" ? 1 : -1) * s.threshold.value).toFixed(2)}% of window start` : `moves ${s.direction} by ${s.threshold.value}`;
+    return { kind: "pyth" as const, feed: s.symbol, rule: `${s.symbol.split(".").pop()} at window end ${t}` };
+  }
+  if (s.kind === "judgment") return { kind: "news" as const, rule: s.news?.yesIf ?? s.question };
+  return { kind: "news" as const, rule: node.label };
+}
+
+const IMAGES: Record<string, string> = { crypto: "/markets/crypto.jpg", economy: "/markets/economy.jpg", politics: "/markets/politics.jpg", sports: "/markets/sports.jpg" };
+
+interface Item {
+  id: string;
+  entry: ChainEntry & { market?: { address?: string; b: number; feeBps: number } };
+  listing?: MarketListing;
+}
+
+async function items(d: WebDeps): Promise<Item[]> {
+  const [listings, chains] = await Promise.all([d.markets.list(), d.store.chains()]);
+  const out: Item[] = [];
+  for (const entry of chains as Item["entry"][]) {
+    if (!entry.market) continue;
+    const listing = entry.market.address ? listings.find((l) => l.address === entry.market!.address) : undefined;
+    // a request the daemon gave up on (its first window passed before it could open) is not shown
+    if (!listing && Date.now() > Date.parse(entry.spec.commitDeadline)) continue;
+    out.push({ id: listing?.address ?? entry.chainId, entry, listing });
+  }
+  return out;
+}
+
+async function summaryOf(d: WebDeps, it: Item) {
+  const spec = it.entry.spec;
+  const order = nodeOrder(spec);
+  const n = order.length;
+  const v: MarketView | undefined = it.listing?.view;
+  const paths = v ? v.statePrices.slice(0, 2 ** n).map(wad) : pathsFromForecast(order, (await d.store.round(it.entry.chainId))?.consensus ?? (await d.store.round(it.entry.chainId))?.baseline);
+  const { prob } = marginals(paths, n);
+  const category = categoryOf(spec);
+  return {
+    id: it.id,
+    chainId: it.entry.chainId,
+    title: spec.title,
+    category,
+    status: v ? v.status : ("awaiting" as const),
+    currency: "USDC" as const,
+    liquidity: v ? Number(v.b) / 1e6 : it.entry.market!.b,
+    volume: 0,
+    traders: 0,
+    image: IMAGES[category],
+    events: order.map((node, i) => ({
+      id: node.id,
+      label: node.label,
+      probability: v && (v.resolvedMask >> i) & 1 ? ((v.outcomeMask >> i) & 1 ? 1 : 0) : prob(i),
+      resolved: v && (v.resolvedMask >> i) & 1 ? ((v.outcomeMask >> i) & 1) === 1 : null,
+      windowStart: node.window.start,
+      windowEnd: node.window.end,
+      settlement: settlementOf(node),
+    })),
+    _paths: paths,
+  };
+}
+
+async function detailOf(d: WebDeps, it: Item) {
+  const { _paths: paths, ...s } = await summaryOf(d, it);
+  const n = s.events.length;
+  const { cond } = marginals(paths, n);
+  let cv: ChainView | undefined;
+  try {
+    cv = await d.view(it.entry.chainId);
+  } catch {
+    /* the topic may not be readable yet */
+  }
+  const order = nodeOrder(it.entry.spec);
+  return {
+    ...s,
+    links: s.events.slice(1).map((e, k) => ({ to: e.id, ifHappened: cond(k + 1, true), ifNot: cond(k + 1, false) })),
+    paths: paths.map((p, st) => ({ path: pathOf(st, n), probability: p })),
+    feeBps: it.listing?.view.feeBps ?? it.entry.market!.feeBps,
+    subsidy: it.listing ? Number(it.listing.view.lossBound) / 1e6 : 0,
+    address: it.listing?.address ?? null,
+    explorer: it.listing?.url ?? null,
+    topic: it.entry.topicId,
+    forecasts: (cv?.agents ?? []).map((a) => ({
+      agent: a.name || a.agentId,
+      role: a.role,
+      summary: a.revealed ? "Revealed after the deadline" : "Sealed: the hash is on chain, the numbers stay hidden until the deadline",
+      first: a.forecast?.root.p ?? NaN,
+      links: order.slice(1).map((node) => ({ to: node.id, ifHappened: a.forecast?.links[node.id]?.pGivenParent ?? NaN, ifNot: a.forecast?.links[node.id]?.pGivenNotParent ?? NaN })),
+      skill: a.links.length ? a.totalSkill : null,
+      sealedAt: cv!.timeline.find((t) => t.seq === a.commitSeq)?.ts ? new Date(cv!.timeline.find((t) => t.seq === a.commitSeq)!.tsMs).toISOString() : "",
+      commitSig: a.commitHash,
+    })),
+    activity: (cv?.timeline ?? [])
+      .slice(-30)
+      .reverse()
+      .map((t) => ({ at: new Date(t.tsMs).toISOString(), kind: t.type === "resolution" ? "settle" : t.type === "commit" || t.type === "reveal" ? "seal" : t.type === "register" ? "open" : "trade", text: t.summary, sig: "" })),
+  };
+}
+
+async function find(d: WebDeps, id: string): Promise<Item> {
+  const it = (await items(d)).find((x) => x.id === id || x.entry.chainId === id);
+  if (!it) throw new HttpError(404, `unknown market ${id}`);
+  return it;
+}
+
+async function positionsOf(d: WebDeps, owner: string) {
+  const c = d.markets.client();
+  const out = [];
+  for (const it of await items(d)) {
+    if (!it.listing) continue;
+    const held = await c.positions(it.listing.address, owner).catch(() => []);
+    const order = nodeOrder(it.entry.spec);
+    for (const p of held) {
+      const price = wad(it.listing.view.statePrices[p.state] ?? 0n);
+      out.push({ marketId: it.id, title: it.entry.spec.title, event: Object.fromEntries(order.map((node, i) => [node.id, ((p.state >> i) & 1) === 1])), shares: Number(p.shares) / 1e6, avgPrice: price, price });
+    }
+  }
+  return out;
+}
+
+async function policyOf(d: WebDeps, owner: string) {
+  const acct = d.agent ? (await d.agent.accounts.list()).find((a) => a.owner === owner) : undefined;
+  if (!acct) return null;
+  const c = d.markets.client();
+  const address = policyPda(new PublicKey(owner), new PublicKey(acct.address));
+  const pol = await c.policy(address);
+  if (!pol) return null;
+  const esc = await c.conn.getTokenAccountBalance(escrowPda(address)).catch(() => null);
+  return {
+    address: address.toBase58(),
+    agent: acct.address,
+    escrowUsdc: esc ? Number(esc.value.amount) / 1e6 : 0,
+    perTradeCap: Number(pol.perTradeCap) / 1e6,
+    dailyCap: Number(pol.dailyCap) / 1e6,
+    spentToday: Number(pol.spentToday) / 1e6,
+    killed: pol.killed,
+    allowedMarkets: pol.allowedMarkets.length ? pol.allowedMarkets.map((m) => m.toBase58()) : ("all" as const),
+    trades: Number(pol.totalTrades),
+  };
+}
+
+async function oracleFeed(d: WebDeps) {
+  const records: unknown[] = [];
+  const chains = await d.store.chains();
+  for (const r of (await d.news?.records().catch(() => [])) ?? []) {
+    const res = r.result as { status?: string; happened?: boolean; detail?: string };
+    const node = chains.find((c) => c.chainId === r.chainId)?.spec.nodes.find((x) => x.id === r.nodeId);
+    records.push({ at: r.at, eventId: r.nodeId, label: node?.label ?? r.question, kind: "news", outcome: res?.status === "resolved" ? !!res.happened : null, detail: res?.detail ?? `${r.captures} captures, ${r.readers} readers`, sources: [], recordHash: r.recordHash, sig: "" });
+  }
+  // Pyth settlements come from the topic logs of chains with markets.
+  for (const it of (await items(d)).slice(0, 20)) {
+    try {
+      const v = await d.view(it.entry.chainId);
+      for (const t of v.timeline.filter((x) => x.type === "resolution" && x.nodeId)) {
+        const node = it.entry.spec.nodes.find((x) => x.id === t.nodeId);
+        if (node?.source.kind !== "pyth_move") continue;
+        records.push({ at: new Date(t.tsMs).toISOString(), eventId: node.id, label: node.label, kind: "pyth", outcome: /HAPPENED/.test(t.summary) ? true : /did not happen/.test(t.summary) ? false : null, detail: t.summary, sources: [{ name: "Pyth" }], recordHash: "", sig: "" });
+      }
+    } catch {
+      /* skip unreadable topics */
+    }
+  }
+  records.sort((a, b) => String((b as { at: string }).at).localeCompare(String((a as { at: string }).at)));
+  const caps = d.news ? await d.news.store.captures().catch(() => []) : [];
+  const headlines = caps
+    .slice(-25)
+    .reverse()
+    .map((c) => ({ at: c.firstSeenAt, source: c.sourceId, title: c.title, touches: [] }));
+  return { records: records.slice(0, 50), headlines };
+}
+
+// ------------------------------------------------------------------ transactions
+
+const maskOf = (order: { id: string }[], select: Record<string, boolean>) => {
+  const n = order.length;
+  let mask = 0n;
+  for (let s = 0; s < 2 ** n; s++) {
+    let ok = true;
+    for (const [id, want] of Object.entries(select)) {
+      const i = order.findIndex((x) => x.id === id);
+      if (i < 0) throw bad(`unknown event ${id}`);
+      if ((((s >> i) & 1) === 1) !== want) ok = false;
+    }
+    if (ok) mask |= 1n << BigInt(s);
+  }
+  if (Object.keys(select).length === 0) throw bad("pick at least one event outcome");
+  return mask;
+};
+
+async function tradeTx(d: WebDeps, side: "buy" | "sell", b: Record<string, unknown>) {
+  const it = await find(d, String(b.market));
+  if (!it.listing) throw bad("this market is not open yet: the forecasters are still pricing it");
+  const owner = pk(b.owner, "owner");
+  const shares = toUnits(num(b.shares, "shares"));
+  const mask = maskOf(nodeOrder(it.entry.spec), (b.select ?? b.event ?? {}) as Record<string, boolean>);
+  const c = d.markets.client();
+  if (side === "buy") {
+    const q = await c.quoteBuy(it.listing.address, mask, shares);
+    const limit = b.maxCost !== undefined ? toUnits(num(b.maxCost, "maxCost")) : q.total + q.total / 50n + 1n;
+    return { tx: await c.buyTx(owner, it.listing.address, mask, shares, limit > q.total ? limit : q.total + 1n), cost: Number(q.total) / 1e6 };
+  }
+  const q = await c.quoteSell(it.listing.address, mask, shares);
+  const min = b.minProceeds !== undefined ? toUnits(Number(b.minProceeds)) : q.net - q.net / 50n;
+  return { tx: await c.sellTx(owner, it.listing.address, mask, shares, min > 0n ? min : 0n), proceeds: Number(q.net) / 1e6 };
+}
+
+/** Policy transactions: create (with an optional escrow deposit), update caps / kill switch, deposit, withdraw. */
+async function policyTx(d: WebDeps, action: string, b: Record<string, unknown>) {
+  if (!d.agent) throw new HttpError(404, "agents are not enabled");
+  const owner = pk(b.owner, "owner");
+  const c: MarketsClient = d.markets.client();
+  let acct = (await d.agent.accounts.list()).find((a) => a.owner === owner.toBase58());
+  let apiKey: string | undefined;
+  if (action === "create" && !acct) {
+    const made = await d.agent.createAccount(`wallet ${owner.toBase58().slice(0, 6)}`);
+    made.account.owner = owner.toBase58();
+    await d.agent.accounts.save(made.account);
+    acct = made.account;
+    apiKey = made.apiKey;
+  }
+  if (!acct) throw bad("this wallet has no agent yet: create one first");
+  const agent = new PublicKey(acct.address);
+  const policy = policyPda(owner, agent);
+  const allowed = Array.isArray(b.allowedMarkets) ? (b.allowedMarkets as unknown[]).map((m) => pk(m, "allowed market")) : [];
+  const ixs: TransactionInstruction[] = [];
+  if (action === "create") {
+    ixs.push(createPolicyIx(owner, agent, c.mint, toUnits(num(b.perTradeCap ?? 10, "perTradeCap")), toUnits(num(b.dailyCap ?? 50, "dailyCap")), allowed).ix);
+    const dep = Number(b.deposit ?? 0);
+    if (dep > 0) ixs.push(createAtaIdempotentIx(owner, owner, c.mint), transferIx(ataOf(owner, c.mint), escrowPda(policy), owner, toUnits(dep)));
+  } else if (action === "update") {
+    const cur = await c.policy(policy);
+    if (!cur) throw bad("no agent policy on chain for this wallet");
+    const per = b.perTradeCap !== undefined ? toUnits(num(b.perTradeCap, "perTradeCap")) : cur.perTradeCap;
+    const day = b.dailyCap !== undefined ? toUnits(num(b.dailyCap, "dailyCap")) : cur.dailyCap;
+    ixs.push(updatePolicyIx(owner, agent, per, day, b.killed !== undefined ? !!b.killed : cur.killed, b.allowedMarkets !== undefined ? allowed : cur.allowedMarkets));
+  } else if (action === "deposit") {
+    ixs.push(transferIx(ataOf(owner, c.mint), escrowPda(policy), owner, toUnits(num(b.amount, "amount"))));
+  } else if (action === "withdraw") {
+    const esc = await c.conn.getTokenAccountBalance(escrowPda(policy)).catch(() => null);
+    const all = esc ? BigInt(esc.value.amount) : 0n;
+    const amt = b.amount !== undefined ? toUnits(num(b.amount, "amount")) : all;
+    if (amt <= 0n) throw bad("the escrow is empty");
+    ixs.push(createAtaIdempotentIx(owner, owner, c.mint), withdrawEscrowIx(owner, agent, ataOf(owner, c.mint), amt));
+  } else throw new HttpError(404, `unknown policy action ${action}`);
+  return { tx: await c.unsigned(owner, ixs), policy: policy.toBase58(), agent: agent.toBase58(), ...(apiKey ? { apiKey } : {}) };
+}
+
+
+// ------------------------------------------------------------------ agentic drafting
+
+const DRAFT_FEEDS = ["Crypto.SOL/USD", "Crypto.BTC/USD", "Crypto.ETH/USD", "Metal.XAU/USD", "FX.USD/JPY", "FX.EUR/USD"];
+
+const DRAFT_SYSTEM = `You draft prediction markets for Domino on Solana. A market is ONE event, or a CHAIN of 2 to 6 events where
+each event depends on the one before it ("X, then Y"). Reply with JSON only:
+{"reply": "<one or two sentences: what you drafted and why each event settles the way it does>",
+ "spec": {"title": "<short title>", "category": "crypto"|"economy"|"politics"|"sports",
+  "events": [{"label": "<short label>", "windowStart": "<ISO UTC>", "windowEnd": "<ISO UTC>",
+   "settlement": {"kind": "pyth", "feed": "<feed>", "rule": "<PAIR> at window end ≥ 101% of window start"}
+              | {"kind": "news", "rule": "Official sources confirm “<label>” within the window (news oracle)"}}]}}
+Settlement: use "pyth" ONLY for a price move of one of these feeds: ${DRAFT_FEEDS.join(", ")}; the rule must be exactly
+"<PAIR> at window end ≥ <100+pct>% of window start" for up, or "≤ <100-pct>% of window start" for down (PAIR like SOL/USD;
+default 1% if no size is given). Everything else (elections, rates decisions, sports, launches, any asset not listed)
+uses "news". Windows: events run in order, never in the past, the first starts at the next full hour unless the user
+says otherwise, one hour long unless the user gives a time ("by Friday", "today", "on Dec 17"). If the user is refining
+an existing draft (given as CURRENT), change only what they ask. Never invent facts in labels.`;
+
+async function draftWithModel(text: string, current: unknown, now = new Date()): Promise<{ spec: WebSpec; reply: string }> {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) throw new HttpError(501, "no drafting model on this server");
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model: process.env.GROQ_MODEL ?? "openai/gpt-oss-120b",
+      temperature: 0.2,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: DRAFT_SYSTEM },
+        { role: "user", content: `NOW: ${now.toISOString()}
+${current ? `CURRENT: ${JSON.stringify(current)}
+` : ""}REQUEST: ${text.slice(0, 800)}` },
+      ],
+    }),
+    signal: AbortSignal.timeout(25_000),
+  }).catch(() => null);
+  if (!res || !res.ok) throw new HttpError(501, "the drafting model is unavailable");
+  const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+  let out: { spec?: WebSpec; reply?: string };
+  try {
+    out = JSON.parse(body.choices?.[0]?.message?.content ?? "{}");
+  } catch {
+    throw new HttpError(501, "the drafting model returned no JSON");
+  }
+  const spec = out.spec;
+  if (!spec?.events?.length || spec.events.length > 6) throw new HttpError(501, "the drafting model returned no events");
+  const HOURMS = 3_600_000;
+  let prevEnd = Math.ceil(now.getTime() / HOURMS) * HOURMS;
+  spec.events = spec.events.map((e) => {
+    // keep the order and the future; fix anything the model got wrong
+    let start = Date.parse(e.windowStart);
+    let end = Date.parse(e.windowEnd);
+    if (!Number.isFinite(start) || start < prevEnd) start = prevEnd;
+    if (!Number.isFinite(end) || end <= start) end = start + HOURMS;
+    prevEnd = end;
+    let settlement = e.settlement;
+    if (settlement?.kind === "pyth" && !(DRAFT_FEEDS.includes(settlement.feed) && /(?:≥|≤)\s*\d+(?:\.\d+)?% of window start/.test(settlement.rule))) settlement = { kind: "news", rule: "" };
+    if (!settlement || settlement.kind !== "pyth") settlement = { kind: "news", rule: settlement?.rule && settlement.rule.length >= 10 ? settlement.rule : `Official sources confirm “${e.label.replace(/\?$/, "")}” within the window (news oracle)` };
+    return { label: String(e.label).slice(0, 80), windowStart: new Date(start).toISOString(), windowEnd: new Date(end).toISOString(), settlement };
+  });
+  if (!["crypto", "economy", "politics", "sports"].includes(spec.category ?? "")) spec.category = spec.events.every((e) => e.settlement.kind === "pyth") ? "crypto" : "economy";
+  spec.title = (spec.title || spec.events.map((e) => e.label).join(" → ")).slice(0, 120);
+  return { spec, reply: out.reply ?? `Drafted ${spec.events.length === 1 ? "one event" : `a chain of ${spec.events.length} events`}.` };
+}
+
+// ------------------------------------------------------------------ routes
+
+const faucetLog = new Map<string, string>();
+
+export function createWebRoutes(d: WebDeps) {
+  const get: [RegExp, (m: RegExpMatchArray, url: URL) => Promise<unknown>][] = [
+    [/^\/api\/markets$/, async () => Promise.all((await items(d)).map(async (it) => (({ _paths, ...s }) => s)(await summaryOf(d, it))))],
+    [/^\/api\/markets\/([A-Za-z0-9_-]{3,80})$/, async (m) => detailOf(d, await find(d, m[1]!))],
+    [/^\/api\/positions\/([1-9A-HJ-NP-Za-km-z]{32,44})$/, async (m) => positionsOf(d, m[1]!)],
+    [/^\/api\/policy\/([1-9A-HJ-NP-Za-km-z]{32,44})$/, async (m) => policyOf(d, m[1]!)],
+    [/^\/api\/balance\/([1-9A-HJ-NP-Za-km-z]{32,44})$/, async (m) => ({ usdc: Number(await d.markets.client().balance(new PublicKey(m[1]!))) / 1e6, mint: d.markets.deployment.mint })],
+    [/^\/api\/oracle$/, async () => oracleFeed(d)],
+    [/^\/api\/deployment$/, async () => d.markets.deployment],
+    // Solana Actions (Blinks): a market as a shareable buy card.
+    [
+      /^\/api\/actions\/markets\/([A-Za-z0-9_-]{3,80})$/,
+      async (m, url) => {
+        const s = await summaryOf(d, await find(d, m[1]!));
+        const first = s.events[0]!;
+        return {
+          type: "action",
+          icon: `${url.origin}${s.image ?? "/markets/crypto.jpg"}`,
+          title: s.title,
+          description: s.events.map((e) => `${e.label}: ${(e.probability * 100).toFixed(1)}%`).join(" · "),
+          label: "Buy YES",
+          links: {
+            actions: [
+              { type: "transaction", label: `YES on ${first.label} (5 shares)`, href: `${url.pathname}?event=${first.id}&yes=1&shares=5` },
+              { type: "transaction", label: `NO on ${first.label} (5 shares)`, href: `${url.pathname}?event=${first.id}&yes=0&shares=5` },
+            ],
+          },
+        };
+      },
+    ],
+  ];
+
+  async function post(path: string, body: Record<string, unknown>, url: URL): Promise<unknown | undefined> {
+    if (path === "/api/markets/draft" && typeof body.text === "string") return draftWithModel(body.text, body.current);
+    if (path === "/api/markets/propose") {
+      const spec = chainSpecOf(body as unknown as WebSpec);
+      const liquidity = Math.min(Math.max(Number(body.liquidity ?? 10), 5), 500);
+      const e = await d.markets.launch(spec, { b: liquidity });
+      d.log?.(`[${e.chainId}] proposed from the web (${spec.nodes.length} event(s))`);
+      return { chainId: e.chainId, topic: e.topicId, id: e.chainId };
+    }
+    if (path === "/api/tx/buy") return tradeTx(d, "buy", body);
+    if (path === "/api/tx/sell") return tradeTx(d, "sell", body);
+    if (path === "/api/tx/redeem") {
+      const it = await find(d, String(body.market));
+      if (!it.listing) throw bad("this market never opened");
+      const owner = pk(body.owner, "owner");
+      const c = d.markets.client();
+      return { tx: it.listing.view.status === "cancelled" ? await c.refundTx(owner, it.listing.address) : await c.redeemTx(owner, it.listing.address) };
+    }
+    const pol = /^\/api\/tx\/policy\/(create|update|deposit|withdraw)$/.exec(path);
+    if (pol) return policyTx(d, pol[1]!, body);
+    if (path === "/api/faucet") {
+      const owner = pk(body.owner, "owner");
+      const day = new Date().toISOString().slice(0, 10);
+      if (faucetLog.get(owner.toBase58()) === day) throw new HttpError(429, "one faucet claim per wallet per day");
+      const op = d.markets.operator();
+      const sig = await op.mintTo(owner, toUnits(FAUCET_USDC));
+      faucetLog.set(owner.toBase58(), day);
+      return { sig, usdc: FAUCET_USDC };
+    }
+    const act = /^\/api\/actions\/markets\/([A-Za-z0-9_-]{3,80})$/.exec(path);
+    if (act) {
+      const it = await find(d, act[1]!);
+      const ev = url.searchParams.get("event") ?? nodeOrder(it.entry.spec)[0]!.id;
+      const r = await tradeTx(d, "buy", { market: it.id, owner: body.account, select: { [ev]: url.searchParams.get("yes") !== "0" }, shares: Number(url.searchParams.get("shares") ?? 5) });
+      return { type: "transaction", transaction: r.tx, message: `Buying ${url.searchParams.get("shares") ?? 5} shares for about ${r.cost?.toFixed(2)} USDC` };
+    }
+    return undefined;
+  }
+
+  return { get, post, HttpError };
+}
+
+export { HttpError, HOUR };
