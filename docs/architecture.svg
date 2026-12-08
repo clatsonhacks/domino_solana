@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1040" viewBox="0 0 1600 1040" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#ff6a00"/>
+    </marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9aa0a6"/>
+    </marker>
+    <style>
+      .t{fill:#f2f2f2;font-size:19px;font-weight:600}
+      .s{fill:#b5b5b5;font-size:14px}
+      .h{fill:#ff6a00;font-size:13px;font-weight:700;letter-spacing:2px}
+      .l{fill:#d9d9d9;font-size:13px}
+      .box{fill:#141414;stroke:#3a3a3a;stroke-width:1.5}
+      .hot{fill:#1c120b;stroke:#ff6a00;stroke-width:2}
+      .zone{fill:none;stroke:#2e2e2e;stroke-width:1.5;stroke-dasharray:6 6}
+      .e{stroke:#ff6a00;stroke-width:2;fill:none;marker-end:url(#a)}
+      .f{stroke:#9aa0a6;stroke-width:1.6;fill:none;marker-end:url(#g);stroke-dasharray:5 4}
+    </style>
+  </defs>
+  <rect width="1600" height="1040" fill="#0a0a0a"/>
+  <text x="40" y="52" fill="#fff" font-size="30" font-weight="800" letter-spacing="3">DOMINO</text>
+  <text x="200" y="52" fill="#9a9a9a" font-size="18">architecture · trade the chain, not the event</text>
+
+  <!-- USERS -->
+  <rect class="zone" x="30" y="80" width="1540" height="150" rx="10"/>
+  <text class="h" x="48" y="104">PEOPLE AND AGENTS</text>
+  <rect class="box" x="60" y="118" width="330" height="92" rx="8"/>
+  <text class="t" x="80" y="150">Trader</text>
+  <text class="s" x="80" y="174">Phantom / Solflare on devnet</text>
+  <text class="s" x="80" y="194">signs every own trade in the wallet</text>
+  <rect class="box" x="440" y="118" width="330" height="92" rx="8"/>
+  <text class="t" x="460" y="150">Claude, Cursor, any MCP client</text>
+  <text class="s" x="460" y="174">quotes, advice, trades as an agent</text>
+  <text class="s" x="460" y="194">API key per agent (server keeps a hash)</text>
+  <rect class="box" x="820" y="118" width="330" height="92" rx="8"/>
+  <text class="t" x="840" y="150">Blinks</text>
+  <text class="s" x="840" y="174">share a market as a Solana Action</text>
+  <text class="s" x="840" y="194">buy from X / any Blink client</text>
+  <rect class="box" x="1200" y="118" width="340" height="92" rx="8"/>
+  <text class="t" x="1220" y="150">Anyone (permissionless)</text>
+  <text class="s" x="1220" y="174">post a Pyth update and settle an event,</text>
+  <text class="s" x="1220" y="194">cancel after timeout, claim earnings</text>
+
+  <!-- APP -->
+  <rect class="zone" x="30" y="260" width="1540" height="330" rx="10"/>
+  <text class="h" x="720" y="284">OFF CHAIN · WEB (VERCEL) + ONE BACKEND CONTAINER (RAILWAY)</text>
+  <rect class="hot" x="60" y="300" width="330" height="270" rx="8"/>
+  <text class="t" x="80" y="332">Web app · apps/web</text>
+  <text class="l" x="80" y="360">Next.js 16, Wallet Standard</text>
+  <text class="l" x="80" y="384">Markets · chain + every path</text>
+  <text class="l" x="80" y="408">Trade ticket: one event or a path</text>
+  <text class="l" x="80" y="432">Create a market in words</text>
+  <text class="l" x="80" y="456">Portfolio · agent policy · claims</text>
+  <text class="l" x="80" y="480">Agent chat · Oracle page</text>
+  <text class="l" x="80" y="504">Test USDC faucet</text>
+
+  <rect class="hot" x="440" y="300" width="330" height="270" rx="8"/>
+  <text class="t" x="460" y="332">API + MCP server</text>
+  <text class="s" x="460" y="352">packages/services</text>
+  <text class="l" x="460" y="380">quotes from joint path odds</text>
+  <text class="l" x="460" y="404">builds unsigned v0 transactions</text>
+  <text class="l" x="460" y="428">draft_chain · launch_market</text>
+  <text class="l" x="460" y="452">advise · set_scenario · set_rule</text>
+  <text class="l" x="460" y="476">agent trades from its own key</text>
+  <text class="l" x="460" y="500">Solana Actions (Blinks)</text>
+  <text class="l" x="460" y="524">read model of every market</text>
+
+  <rect class="hot" x="820" y="300" width="330" height="270" rx="8"/>
+  <text class="t" x="840" y="332">Daemon (every 30 s)</text>
+  <text class="l" x="840" y="360">keeps the hourly BTC → SOL chain queued</text>
+  <text class="l" x="840" y="384">forecasters: sealed commit, then reveal</text>
+  <text class="l" x="840" y="408">opens markets at the pooled forecast</text>
+  <text class="l" x="840" y="432">posts Pyth updates → settles price events</text>
+  <text class="l" x="840" y="456">news oracle → settles news events</text>
+  <text class="l" x="840" y="480">grades each link vs a baseline</text>
+  <text class="l" x="840" y="504">runs agents' scenarios and rules</text>
+  <text class="l" x="840" y="528">one paced RPC queue (~9 req/s)</text>
+
+  <rect class="box" x="1200" y="300" width="340" height="125" rx="8"/>
+  <text class="t" x="1220" y="332">Domain packages</text>
+  <text class="l" x="1220" y="358">core: chain specs, joint odds, scoring</text>
+  <text class="l" x="1220" y="380">agents: AI forecasters per link</text>
+  <text class="l" x="1220" y="402">oracle: replayable news records</text>
+  <rect class="box" x="1200" y="445" width="340" height="125" rx="8"/>
+  <text class="t" x="1220" y="477">Solana client · packages/solana</text>
+  <text class="l" x="1220" y="503">PDAs, instruction builders</text>
+  <text class="l" x="1220" y="525">memo topics: specs, forecasts,</text>
+  <text class="l" x="1220" y="547">reveals, grades, oracle records</text>
+
+  <!-- SOLANA -->
+  <rect class="zone" x="30" y="620" width="1180" height="390" rx="10" style="stroke:#ff6a00;stroke-opacity:.5"/>
+  <text class="h" x="48" y="644">SOLANA DEVNET · programs/domino-market (Anchor) + crates/domino-math (Q60 fixed-point LMSR)</text>
+  <rect class="hot" x="60" y="662" width="270" height="160" rx="8"/>
+  <text class="t" x="80" y="694">Market PDA</text>
+  <text class="l" x="80" y="720">one LMSR over ≤ 64 paths</text>
+  <text class="l" x="80" y="744">USDC vault owned by the PDA</text>
+  <text class="l" x="80" y="768">subsidy b·ln(1/p_min) locked</text>
+  <text class="l" x="80" y="792">buy / sell any set of paths</text>
+  <rect class="hot" x="350" y="662" width="270" height="160" rx="8"/>
+  <text class="t" x="370" y="694">Position PDA</text>
+  <text class="l" x="370" y="720">shares per path, per trader</text>
+  <text class="l" x="370" y="744">redeem 1 USDC per winning</text>
+  <text class="l" x="370" y="768">share; refund if cancelled</text>
+  <rect class="hot" x="640" y="662" width="270" height="160" rx="8"/>
+  <text class="t" x="660" y="694">AgentPolicy PDA</text>
+  <text class="l" x="660" y="720">escrow funded by the owner</text>
+  <text class="l" x="660" y="744">per-trade + daily cap (clock)</text>
+  <text class="l" x="660" y="768">allowed markets, kill switch</text>
+  <text class="l" x="660" y="792">agent_buy / agent_sell only</text>
+  <rect class="hot" x="930" y="662" width="260" height="160" rx="8"/>
+  <text class="t" x="950" y="694">Book PDA</text>
+  <text class="l" x="950" y="720">fees: 40% owners,</text>
+  <text class="l" x="950" y="744">40% liquidity, 20% protocol</text>
+  <text class="l" x="950" y="768">back the maker before open</text>
+  <text class="l" x="950" y="792">claim_book, once per share</text>
+
+  <rect class="box" x="60" y="842" width="560" height="148" rx="8"/>
+  <text class="t" x="80" y="874">Settlement</text>
+  <text class="l" x="80" y="900">resolve_node_pyth: permissionless, reads a verified Pyth</text>
+  <text class="l" x="80" y="922">PriceUpdateV2, checks feed, publish window, confidence</text>
+  <text class="l" x="80" y="946">resolve_node_attested: news, with the record's hash</text>
+  <text class="l" x="80" y="970">→ later events reprice in the same transaction</text>
+  <rect class="box" x="640" y="842" width="550" height="148" rx="8"/>
+  <text class="t" x="660" y="874">Also on chain</text>
+  <text class="l" x="660" y="900">Pyth Receiver price accounts (SOL, BTC, ETH, gold…)</text>
+  <text class="l" x="660" y="922">test USDC mint (SPL)</text>
+  <text class="l" x="660" y="946">Memo program: append-only topic logs for chain specs,</text>
+  <text class="l" x="660" y="970">sealed forecasts, reveals, grades and oracle records</text>
+
+  <!-- EXTERNAL -->
+  <rect class="zone" x="1240" y="620" width="330" height="390" rx="10"/>
+  <text class="h" x="1258" y="644">OUTSIDE SERVICES</text>
+  <rect class="box" x="1260" y="662" width="290" height="90" rx="8"/>
+  <text class="t" x="1280" y="694">Pyth Hermes</text>
+  <text class="s" x="1280" y="718">signed price updates</text>
+  <rect class="box" x="1260" y="770" width="290" height="100" rx="8"/>
+  <text class="t" x="1280" y="802">News sources</text>
+  <text class="s" x="1280" y="826">two independent publishers</text>
+  <text class="s" x="1280" y="846">or the official source</text>
+  <rect class="box" x="1260" y="888" width="290" height="102" rx="8"/>
+  <text class="t" x="1280" y="920">LLMs (Groq)</text>
+  <text class="s" x="1280" y="944">forecasters, oracle reading,</text>
+  <text class="s" x="1280" y="964">agent chat, chain drafting</text>
+
+  <!-- EDGES -->
+  <path class="e" d="M225,210 L225,298"/>
+  <path class="e" d="M605,210 L605,298"/>
+  <path class="e" d="M985,210 L985,245 L690,245 L690,298"/>
+  <path class="e" d="M390,435 L438,435"/>
+  <text class="s" x="394" y="425" fill="#ff8a33">API</text>
+  <path class="f" d="M770,435 L818,435"/>
+  <text class="s" x="772" y="425">store</text>
+  <path class="e" d="M150,570 L150,618"/>
+  <text class="s" x="162" y="608" fill="#ff8a33">wallet-signed transactions</text>
+  <path class="e" d="M605,570 L605,618"/>
+  <text class="s" x="617" y="608" fill="#ff8a33">agent key (inside its policy)</text>
+  <path class="e" d="M985,570 L985,618"/>
+  <text class="s" x="997" y="608" fill="#ff8a33">open markets · settle</text>
+  <path class="f" d="M1405,618 L1405,604 L1175,604 L1175,520 L1154,520"/>
+  <text class="s" x="1240" y="598">prices · news · models</text>
+</svg>
